@@ -23,7 +23,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { BOOKS, sourceUrl, wikiUrl, type Book } from "../src/books.js";
 import { INDEX_SCHEMA, createDb, insertPage, insertPermissionData } from "../src/db.js";
-import { cleanMarkdown, extractOutline } from "../src/markdown.js";
+import { cleanMarkdown, codeBlocks, extractOutline } from "../src/markdown.js";
 import {
   combinationRows,
   escalationRows,
@@ -91,29 +91,29 @@ const REDIRECT_MAX_CHARS = 2000;
  * scaffolding only, so a heading outside code blocks, a code fence and a line
  * of prose holding a template expression (a payload, on the pages about
  * injection) must survive it, and a code block must come out as it was
- * written, character for character. Nothing checked that until 2026-11-28,
- * when the cleaner was found to have taken 176 payload lines off 15 pages and
- * the body of the polyglot cheatsheet.
+ * written, character for character, its fences included. Nothing checked that
+ * until 2026-11-28, when the cleaner was found to have taken 176 payload lines
+ * off 15 pages and the body of the polyglot cheatsheet.
  */
 export function takenByCleaning(raw: string, cleaned: string): string[] {
   const lines = (text: string) => text.split("\n");
-  const isFence = (line: string) => /^\s*```/.test(line);
   const headingText = (line: string) => line.replace(/^#+\s+/, "").replace(/\{\{#include[^}]*\}\}/, "").replace(/[*_`]/g, "").trim();
+  /** Every heading outside code blocks, with how often it occurs. */
   const headingsOutsideCode = (text: string) => {
     const counts = new Map<string, number>();
-    let inCode = false;
-    for (const line of lines(text)) {
-      if (isFence(line)) inCode = !inCode;
-      else if (!inCode && /^#{1,6}\s+/.test(line)) {
-        const heading = headingText(line);
-        if (heading) counts.set(heading, (counts.get(heading) ?? 0) + 1);
-      }
-    }
+    const ls = lines(text);
+    const blocks = codeBlocks(ls);
+    ls.forEach((line, i) => {
+      if (blocks.some(([from, to]) => from <= i && i < to) || !/^#{1,6}\s+/.test(line)) return;
+      const heading = headingText(line);
+      if (heading) counts.set(heading, (counts.get(heading) ?? 0) + 1);
+    });
     return counts;
   };
 
   const problems: string[] = [];
-  const fencesLost = lines(raw).filter(isFence).length - lines(cleaned).filter(isFence).length;
+  const markers = (text: string) => lines(text).filter((line) => /^\s*(`{3,}|~{3,})/.test(line)).length;
+  const fencesLost = markers(raw) - markers(cleaned);
   if (fencesLost !== 0) problems.push(`${Math.abs(fencesLost)} code fence marker(s)`);
 
   const kept = lines(cleaned).map((line) => line.trim());
@@ -122,44 +122,35 @@ export function takenByCleaning(raw: string, cleaned: string): string[] {
   for (const [heading, count] of headingsOutsideCode(raw)) headingsLost += Math.max(0, count - (headingsKept.get(heading) ?? 0));
   if (headingsLost > 0) problems.push(`${headingsLost} heading(s)`);
 
+  const rawLines = lines(raw);
+  const blocks = codeBlocks(rawLines);
   const lostPayloads: string[] = [];
-  let inCode = false;
   let inComment = false;
-  for (const line of lines(raw)) {
-    if (isFence(line)) inCode = !inCode;
-    if (inCode) continue;
+  rawLines.forEach((line, i) => {
+    if (blocks.some(([from, to]) => from <= i && i < to)) return;
     // A comment that starts a line is removed on purpose, whatever it holds.
     if (inComment) {
       if (line.includes("-->")) inComment = false;
-      continue;
+      return;
     }
     if (/^[ \t]*<!--/.test(line)) {
       if (!line.includes("-->")) inComment = true;
-      continue;
+      return;
     }
-    if (!/(\{\{|\{%|<!--)/.test(line) || /^\s*(\{\{#|\{%\s*(hint|endhint|embed|endembed))/.test(line)) continue;
+    if (!/(\{\{|\{%|<!--)/.test(line) || /^\s*(\{\{#|\{%\s*(hint|endhint|embed|endembed))/.test(line)) return;
     const probe = line.replace(/\{\{#include[^}]*\}\}/g, "").replaceAll("{{#ref}}", "").replaceAll("{{#endref}}", "").trim();
     if (probe && !kept.some((keptLine) => keptLine.includes(probe))) lostPayloads.push(probe.slice(0, 80));
-  }
+  });
   if (lostPayloads.length > 0) problems.push(`${lostPayloads.length} line(s) with a template expression, e.g. ${JSON.stringify(lostPayloads[0])}`);
 
-  // Each code block of the raw page, exactly as written, has to be in the cleaned one.
-  const changed: number[] = [];
-  let block: string[] = [];
-  let from = 0;
-  const checkBlock = () => {
-    const text = block.join("\n");
-    if (text.trim() && !cleaned.includes(text)) changed.push(from);
-    block = [];
-    from = 0;
-  };
-  lines(raw).forEach((line, i) => {
-    if (isFence(line)) {
-      if (from) checkBlock();
-      else from = i + 2; // the first line of the block, counted from 1
-    } else if (from) block.push(line);
-  });
-  if (from) checkBlock();
+  // Each code block of the raw page, its fences included, has to be in the
+  // cleaned one as it is, so that a line added inside one is refused too.
+  const changed = blocks
+    .filter(([from, to]) => {
+      const text = rawLines.slice(from, to).join("\n");
+      return text.trim() && !cleaned.includes(text);
+    })
+    .map(([from]) => from + 2); // the block's first line, counted from 1
   if (changed.length > 0) problems.push(`${changed.length} code block(s) changed, the first from line ${changed[0]}`);
   return problems;
 }

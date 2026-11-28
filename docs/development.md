@@ -122,8 +122,8 @@ Reference numbers, index of 2,952 pages at upstream `45eade3` and `49dae14`. The
 |---|---|---|
 | A search of five hits | 1,965 on average | 545 |
 | A page's outline | 688 median; nine pages in ten under 1,382 | 178 |
-| One section of a page | 1,300 median; nine in ten under 3,033 | 304 |
-| A whole page | 8,390 median; nine in ten under 24,980 | 1,956 |
+| One section of a page | 1,301 median; nine in ten under 3,026 | 305 |
+| A whole page | 8,386 median; nine in ten under 24,962 | 1,955 |
 
 A page is 6.3 times that section in the median page, and under 2.5 times in a tenth of the pages. HackTricks text runs at 3.6 characters to a token in search results and at 4.2 to 4.3 in pages and sections, so the tokens of a later run follow from its characters.
 
