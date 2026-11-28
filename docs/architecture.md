@@ -15,7 +15,8 @@ scripts/sync.ts
   3. download + extract each tarball
   4. parse each src/SUMMARY.md -> toc.json + page metadata
   5. clean the markdown outside code blocks (src/markdown.ts); an index is not
-     written when that took a heading, a code fence or a payload line
+     written when that took a heading, a code fence, a payload line or any
+     part of a code block
   6. build one SQLite FTS5 index, each page tagged with its book (src/db.ts)
   7. read the Cloud book's permission lists and escalation catalog into tables (src/permissions.ts)
   8. write data/{hacktricks.db, toc.json, meta.json, upstream.json}
@@ -68,7 +69,7 @@ The Cloud book also keeps structured data that is not markdown: its permission l
 
 ## Markdown cleaning
 
-`src/markdown.ts` cleans each page outside code blocks only. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads; inside one, only trailing spaces and runs of blank lines are trimmed, as on the rest of the page. What a template carries stays, such as the name of a tab and the text of a warning.
+`src/markdown.ts` cleans each page outside code blocks only. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
 
 1. A `{% hint %}` block stays as its text, led by `**Note.**`, `**Tip.**`, `**Warning.**` or `**Caution.**` as its style says. The one that advertises training is dropped, and so is a line of a hint that holds an include.
 2. An HTML comment that starts a line is removed; the wiki does not show it either. One inside a line is content (the XML pages hold `<!--`).
@@ -76,7 +77,7 @@ The Cloud book also keeps structured data that is not markdown: its permission l
 4. An include of the training banner and the `{{#ref}}` and `{{#endref}}` markers are removed wherever they stand, which leaves the reference they wrap. A heading left without text is dropped.
 5. Trailing spaces and runs of three or more blank lines.
 
-The sync script compares each raw page with its cleaned copy and refuses to write an index when cleaning took a heading outside code, a code fence or a line of prose holding a template expression.
+The sync script compares each raw page with its cleaned copy and refuses to write an index when cleaning took a heading outside code, a code fence or a line of prose holding a template expression, or changed a code block in any way.
 
 ## Database schema
 

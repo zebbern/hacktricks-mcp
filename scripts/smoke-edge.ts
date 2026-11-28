@@ -19,6 +19,7 @@ import { INDEX_SCHEMA } from "../src/db.js";
 import { cleanMarkdown, extractCodeBlocks, extractOutline, extractSection, findHeading, withoutFootnotes } from "../src/markdown.js";
 import { startupIndex } from "../src/refresh.js";
 import { scratchCache } from "./scratch-cache.js";
+import { takenByCleaning } from "./sync.js";
 
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SERVER = path.join(PKG_ROOT, "dist", "server.js");
@@ -248,37 +249,44 @@ async function main() {
   // The cleaner once took the pages on injection for templating: it removed
   // `{% ... %}` and `{{ ... }}` lines, and everything from a `<!--` to the next
   // `-->`, inside code blocks too. The polyglot cheatsheet was left with 927 of
-  // its 10,277 characters. First on a page with every construct, then on the
-  // built index.
-  await check("the cleaner keeps payloads, warnings and tab labels, and removes only scaffolding", async () => {
-    const cleaned = cleanMarkdown(
-      [
-        "{{#include ../banners/hacktricks-training.md}}",
-        '{% hint style="warning" %}',
-        "Do not use this on a network you do not own.",
-        "{{#include ../banners/hacktricks-training.md}}",
-        "{% endhint %}",
-        "{{#tabs}}",
-        '{{#tab name="vol3"}}',
-        "```bash",
-        "{% debug %}",
-        "{{7*7}}",
-        "```",
-        "{{#endtab}}",
-        '{{#tab name="vol2"}}',
-        "```bash",
-        "vol.py --profile=Win7SP1x86",
-        "```",
-        "{{#endtabs}}",
-        "See [fast bin attack]({{#ref}}fast-bin-attack.md{{#endref}}) and {{7*7}}[7*7].",
-        "```xml",
-        "<!DOCTYPE a [ <!NOTATION b SYSTEM 'c'> ]><!-- d -->",
-        "```",
-        "<!-- a comment -->",
-        "- Insert `<!--x-->` before the value.",
-        "",
-      ].join("\n"),
-    );
+  // its 10,277 characters. It also trimmed trailing spaces and runs of blank
+  // lines on the whole page, code blocks included. First on a page with every
+  // construct, then on the built index. Last, the guard that stops the sync
+  // when cleaning changes a code block in any way.
+  await check("the cleaner keeps payloads, warnings and tab labels, stores code as written, and removes only scaffolding", async () => {
+    const page = [
+      "{{#include ../banners/hacktricks-training.md}}",
+      '{% hint style="warning" %}',
+      "Do not use this on a network you do not own.",
+      "{{#include ../banners/hacktricks-training.md}}",
+      "{% endhint %}",
+      "{{#tabs}}",
+      '{{#tab name="vol3"}}',
+      "```bash",
+      "{% debug %}",
+      "{{7*7}}",
+      "```",
+      "{{#endtab}}",
+      '{{#tab name="vol2"}}',
+      "```bash",
+      "vol.py --profile=Win7SP1x86",
+      "```",
+      "{{#endtabs}}",
+      "See [fast bin attack]({{#ref}}fast-bin-attack.md{{#endref}}) and {{7*7}}[7*7].",
+      "```xml",
+      "<!DOCTYPE a [ <!NOTATION b SYSTEM 'c'> ]><!-- d -->",
+      "```",
+      "<!-- a comment -->",
+      "- Insert `<!--x-->` before the value.",
+      "",
+      "```text",
+      "kept as written   ",
+      "",
+      "",
+      "",
+      "with three blank lines above   ",
+    ].join("\n");
+    const cleaned = cleanMarkdown(page);
     const kept = [
       "**Warning.** Do not use this on a network you do not own.",
       "**vol3**",
@@ -289,10 +297,18 @@ async function main() {
       "{{7*7}}[7*7]",
       "<!DOCTYPE a [ <!NOTATION b SYSTEM 'c'> ]><!-- d -->",
       "Insert `<!--x-->` before the value.",
+      // The page stops inside this block: its last line keeps its trailing spaces.
+      "kept as written   \n\n\n\nwith three blank lines above   ",
     ];
     const gone = ["{{#include", "{{#tab", "{{#tabs}}", "{{#ref}}", "{% hint", "a comment -->"];
     for (const s of kept) expect(cleaned.includes(s), `the cleaner dropped ${JSON.stringify(s)}`, cleaned);
     for (const s of gone) expect(!cleaned.includes(s), `the cleaner left the scaffolding ${JSON.stringify(s)} in the page`, cleaned);
+    const fine = takenByCleaning(page, cleaned);
+    expect(fine.length === 0, "the sync's guard reports a page the cleaner handled well", fine.join("; "));
+    const trimmed = takenByCleaning(page, cleaned.replace("with three blank lines above   ", "with three blank lines above"));
+    expect(trimmed.some((problem) => problem.includes("code block(s) changed")), "a code block that lost its trailing spaces is not reported", trimmed.join("; ") || "nothing reported");
+    const gutted = takenByCleaning(page, cleaned.replace("{% debug %}", ""));
+    expect(gutted.some((problem) => problem.includes("code block(s) changed")), "a payload line taken out of a code block is not reported", gutted.join("; ") || "nothing reported");
     // Upstream has 32 sections on this page; 4 were left when the cleaner took its payloads for templating.
     const cheatsheet = await call(P, { path: "pentesting-web/pocs-and-polygloths-cheatsheet/README.md", outlineOnly: true });
     expect((cheatsheet.structuredContent?.outline ?? []).length >= 28, "the polyglot cheatsheet has lost sections", text(cheatsheet).slice(0, 600));

@@ -26,12 +26,35 @@ const SCAFFOLDING_LINE = /^\s*(\{\{#(tabs|endtabs|endtab|file|endfile)\b[^}]*\}\
 const TAB_LINE = /^\s*\{\{#tab\s+name\s*=\s*["']([^"']*)["']\s*\}\}\s*$/;
 /** A badge of GitBook's own assets, alone on its line. */
 const BADGE_LINE = /^\s*!\[[^\]]*\]\([^)]*\.gitbook\/assets[^)]*\)\s*$/;
+/** An HTML comment that starts a line: the wiki does not show it either. One written inside a line is content (the XML pages hold `<!--`). */
+const COMMENT_LINE = /^[ \t]*<!--[\s\S]*?-->[ \t]*$/gm;
+/** A callout. */
+const HINT_BLOCK = /\{%\s*hint([^%]*)%\}([\s\S]*?)\{%\s*endhint\s*%\}/g;
 
-/** Clean one stretch of a page that lies outside code blocks. */
+/**
+ * Clean one stretch of a page that lies outside code blocks. Every rule of
+ * the cleaner acts here and nowhere else, so a code block is stored as it is.
+ */
 function cleanProse(lines: string[]): string[] {
-  // HTML comments, which start a line: the wiki does not show them either.
-  // One written inside a line, or inside code, is content (the XML pages hold `<!--`).
-  const text = lines.join("\n").replace(/^[ \t]*<!--[\s\S]*?-->[ \t]*$/gm, "");
+  // A hint block stays as what it says, led by the word the book's own
+  // callouts use, except for the training advertisement, which was written
+  // as a hint once. One that held a code block would lie in two stretches
+  // and keep its markers, which is noise; the code would stay whole.
+  const text = lines
+    .join("\n")
+    .replace(HINT_BLOCK, (_block, attributes: string, body: string) => {
+      if (/hacktricks\s+training/i.test(body)) return "";
+      const style = (attributes.match(/style\s*=\s*["']?([a-z]+)/) ?? [])[1];
+      const bodyLines = body
+        .split("\n")
+        .filter((line) => !/\{\{#include/.test(line))
+        .map((line) => line.trimEnd());
+      while (bodyLines.length > 0 && !bodyLines[0].trim()) bodyLines.shift();
+      while (bodyLines.length > 0 && !bodyLines[bodyLines.length - 1].trim()) bodyLines.pop();
+      if (bodyLines.length === 0) return "";
+      return [`**${HINT_LABELS[style] ?? "Note"}.** ${bodyLines[0].trim()}`, ...bodyLines.slice(1)].join("\n");
+    })
+    .replace(COMMENT_LINE, "");
   const kept: string[] = [];
   for (const line of text.split("\n")) {
     if (SCAFFOLDING_LINE.test(line) || BADGE_LINE.test(line)) continue;
@@ -45,29 +68,16 @@ function cleanProse(lines: string[]): string[] {
     if (/^\s*#+\s*$/.test(plain)) continue;
     kept.push(plain);
   }
-  return kept;
+  // Trailing spaces and runs of blank lines, in prose only.
+  return kept.join("\n")
+    .replace(/[ \t]+$/gm, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .split("\n");
 }
 
 export function cleanMarkdown(raw: string): string {
-  // A hint block is a callout. Keep what it says, led by the word the book's
-  // other callouts use, except for the training advertisement, which was
-  // written as a hint once.
-  let text = raw.replace(/\{%\s*hint([^%]*)%\}([\s\S]*?)\{%\s*endhint\s*%\}/g, (_block, attributes: string, body: string) => {
-    if (/hacktricks\s+training/i.test(body)) return "";
-    const style = (attributes.match(/style\s*=\s*["']?([a-z]+)/) ?? [])[1];
-    const lines = body
-      .split("\n")
-      .filter((line) => !/\{\{#include/.test(line))
-      .map((line) => line.trimEnd());
-    while (lines.length > 0 && !lines[0].trim()) lines.shift();
-    while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop();
-    if (lines.length === 0) return "";
-    return [`**${HINT_LABELS[style] ?? "Note"}.** ${lines[0].trim()}`, ...lines.slice(1)].join("\n");
-  });
-
-  // Code blocks are passed on line by line as they are, apart from the
-  // trailing spaces and runs of blank lines trimmed from the whole page
-  // below; the stretches between them are cleaned.
+  // Code blocks are stored line by line as they are; the stretches between
+  // them are cleaned.
   const kept: string[] = [];
   let prose: string[] = [];
   let inCode = false;
@@ -75,7 +85,7 @@ export function cleanMarkdown(raw: string): string {
     kept.push(...cleanProse(prose));
     prose = [];
   };
-  for (const line of text.split("\n")) {
+  for (const line of raw.split("\n")) {
     if (/^\s*```/.test(line)) {
       cleanTheRest();
       kept.push(line);
@@ -84,13 +94,10 @@ export function cleanMarkdown(raw: string): string {
     else prose.push(line);
   }
   cleanTheRest();
-  text = kept.join("\n");
-
-  // Collapse 3+ blank lines, trim trailing spaces
-  text = text.replace(/[ \t]+$/gm, "");
-  text = text.replace(/\n{3,}/g, "\n\n");
-
-  return text.trim();
+  const text = kept.join("\n");
+  // The start of a page is prose. One that stops inside a code block keeps
+  // its last lines as they are.
+  return inCode ? text.replace(/^\s+/, "") : text.trim();
 }
 
 export interface Heading {

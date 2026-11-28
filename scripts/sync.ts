@@ -90,11 +90,12 @@ const REDIRECT_MAX_CHARS = 2000;
  * What cleaning took out of a page that it never may. The cleaner removes
  * scaffolding only, so a heading outside code blocks, a code fence and a line
  * of prose holding a template expression (a payload, on the pages about
- * injection) must survive it. Nothing checked that until 2026-11-28, when the
- * cleaner was found to have taken 176 payload lines off 15 pages and the body
- * of the polyglot cheatsheet.
+ * injection) must survive it, and a code block must come out as it was
+ * written, character for character. Nothing checked that until 2026-11-28,
+ * when the cleaner was found to have taken 176 payload lines off 15 pages and
+ * the body of the polyglot cheatsheet.
  */
-function takenByCleaning(raw: string, cleaned: string): string[] {
+export function takenByCleaning(raw: string, cleaned: string): string[] {
   const lines = (text: string) => text.split("\n");
   const isFence = (line: string) => /^\s*```/.test(line);
   const headingText = (line: string) => line.replace(/^#+\s+/, "").replace(/\{\{#include[^}]*\}\}/, "").replace(/[*_`]/g, "").trim();
@@ -141,6 +142,25 @@ function takenByCleaning(raw: string, cleaned: string): string[] {
     if (probe && !kept.some((keptLine) => keptLine.includes(probe))) lostPayloads.push(probe.slice(0, 80));
   }
   if (lostPayloads.length > 0) problems.push(`${lostPayloads.length} line(s) with a template expression, e.g. ${JSON.stringify(lostPayloads[0])}`);
+
+  // Each code block of the raw page, exactly as written, has to be in the cleaned one.
+  const changed: number[] = [];
+  let block: string[] = [];
+  let from = 0;
+  const checkBlock = () => {
+    const text = block.join("\n");
+    if (text.trim() && !cleaned.includes(text)) changed.push(from);
+    block = [];
+    from = 0;
+  };
+  lines(raw).forEach((line, i) => {
+    if (isFence(line)) {
+      if (from) checkBlock();
+      else from = i + 2; // the first line of the block, counted from 1
+    } else if (from) block.push(line);
+  });
+  if (from) checkBlock();
+  if (changed.length > 0) problems.push(`${changed.length} code block(s) changed, the first from line ${changed[0]}`);
   return problems;
 }
 
@@ -282,7 +302,20 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+// Started as a script (`npm run sync`); the tests import the guard above.
+const startedAsScript = (): boolean => {
+  try {
+    return (
+      !!process.argv[1] &&
+      fs.realpathSync.native(process.argv[1]).toLowerCase() === fs.realpathSync.native(fileURLToPath(import.meta.url)).toLowerCase()
+    );
+  } catch {
+    return false;
+  }
+};
+if (startedAsScript()) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
