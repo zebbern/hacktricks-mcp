@@ -30,38 +30,64 @@ const BADGE_LINE = /^\s*!\[[^\]]*\]\([^)]*\.gitbook\/assets[^)]*\)\s*$/;
 const COMMENT_LINE = /^[ \t]*<!--[\s\S]*?-->[ \t]*$/gm;
 /** A callout. */
 const HINT_BLOCK = /\{%\s*hint([^%]*)%\}([\s\S]*?)\{%\s*endhint\s*%\}/g;
-/** A line that starts a code block or ends one: three or more backticks or tildes, and whatever follows. */
-const FENCE = /^(\s*)(`{3,}|~{3,})(.*)$/;
+/**
+ * A line that starts a code block or ends one: three or more backticks or
+ * tildes after nothing but whitespace, blockquote markers and, on the first
+ * line of a list item, a list marker, which is how a quote or a list item
+ * opens one (`> ```bash`, `- ```python`); then whatever follows the fence.
+ */
+const FENCE = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/;
 
 /**
  * The fenced code blocks of a page's lines: for each, the line of its
- * opening fence, the first line after it, and whether a fence closed it. A
- * fence opens a block with its character and its length, and only a fence of
- * the same character, at least as long and with nothing after it closes it,
- * as markdown has it. A page that shows a code block inside one uses a longer
- * fence for the outer block, and so does one whose author left out a closing
- * fence: read by flipping at every fence, the rest of such a page is taken
- * for the other kind of text, its headings for comments and its code for
- * prose. A block that is never closed runs to the end of the page.
+ * opening fence, the first line after it, whether a fence closed it, and
+ * what stands around the block on its first line: the number of blockquote
+ * markers and the number of characters of indentation. A fence opens a block
+ * with its character and its length, and only a bare fence of the same
+ * character, at least as long, in a quote of the same depth and not on a
+ * line that starts a list item closes it, as markdown has it. A page that
+ * shows a code block inside one uses a longer fence for the outer block, and
+ * so does one whose author left out a closing fence: read by flipping at
+ * every fence, the rest of such a page is taken for the other kind of text,
+ * its headings for comments and its code for prose. A block that is never
+ * closed runs to the end of the page.
  */
-export function codeBlocks(lines: string[]): [number, number, boolean][] {
-  const blocks: [number, number, boolean][] = [];
-  let open: { char: string; length: number; line: number } | null = null;
+export function codeBlocks(lines: string[]): [number, number, boolean, [number, number]][] {
+  const blocks: [number, number, boolean, [number, number]][] = [];
+  let open: { char: string; length: number; line: number; depth: number; indent: number } | null = null;
   for (let i = 0; i < lines.length; i++) {
     const match = FENCE.exec(lines[i]);
     if (!match) continue;
-    const marker = match[2];
+    const marker = match[5];
+    const depth = (match[2].match(/>/g) ?? []).length;
     if (!open) {
       // The word after an opening fence names its language. A backtick in it means the line is no fence.
-      if (marker.startsWith("`") && match[3].includes("`")) continue;
-      open = { char: marker[0], length: marker.length, line: i };
-    } else if (marker[0] === open.char && marker.length >= open.length && match[3].trim() === "") {
-      blocks.push([open.line, i + 1, true]);
+      if (marker.startsWith("`") && match[6].includes("`")) continue;
+      // Around the block, to be left out when its code is shown: the indentation before the fence and, in a list item, the list marker too.
+      const indent = match[3].length + (match[4]?.length ?? 0) + (depth > 0 ? 0 : match[1].length);
+      open = { char: marker[0], length: marker.length, line: i, depth, indent };
+    } else if (depth === open.depth && !match[4] && marker[0] === open.char && marker.length >= open.length && match[6].trim() === "") {
+      blocks.push([open.line, i + 1, true, [open.depth, open.indent]]);
       open = null;
     }
   }
-  if (open) blocks.push([open.line, lines.length, false]);
+  if (open) blocks.push([open.line, lines.length, false, [open.depth, open.indent]]);
   return blocks;
+}
+
+/**
+ * A line of a code block as the wiki shows it: without the blockquote markers
+ * that stand before the block, and without as much indentation as stands
+ * before its fence, which in a list item is the list marker's width. The
+ * indentation of the lines among themselves stays.
+ */
+function shown(line: string, depth: number, indent: number): string {
+  let text = line;
+  if (depth > 0) {
+    const quote = new RegExp(`^[ \\t]*(?:>[ \\t]?){${depth}}`).exec(text);
+    if (quote) text = text.slice(quote[0].length);
+  }
+  return text.replace(new RegExp(`^[ \\t]{0,${indent}}`), "");
 }
 
 /**
@@ -237,22 +263,26 @@ export interface CodeBlock {
 }
 
 /**
- * The fenced code blocks (commands and payloads) of a document, each as it is
- * written and with the word after its fence, and with the label above it when
- * there is one, so that the blocks of two tabs can be told apart. A block
- * indented inside a list item keeps the indentation of its first line, as the
- * lines after it keep theirs.
+ * The fenced code blocks (commands and payloads) of a document, each as the
+ * wiki shows it and with the word after its fence, and with the label above it
+ * when there is one, so that the blocks of two tabs can be told apart. A
+ * block inside a blockquote or a list item comes without the markers around
+ * it; the indentation of its lines among themselves stays, so that the code
+ * runs as it does on the page.
  */
 export function extractCodeBlocks(content: string): CodeBlock[] {
   const lines = content.split("\n");
   const blocks: CodeBlock[] = [];
-  for (const [from, to, closed] of codeBlocks(lines)) {
-    const code = lines.slice(from + 1, closed ? to - 1 : to).join("\n");
+  for (const [from, to, closed, [depth, indent]] of codeBlocks(lines)) {
+    const code = lines
+      .slice(from + 1, closed ? to - 1 : to)
+      .map((line) => shown(line, depth, indent))
+      .join("\n");
     if (!code.trim()) continue;
     let above = from - 1;
     while (above >= 0 && !lines[above].trim()) above--;
     const label = above >= 0 ? /^\s*\*\*([^*\n]+)\*\*\s*$/.exec(lines[above]) : null;
-    const word = FENCE.exec(lines[from])![3].trim().split(/\s+/)[0] ?? "";
+    const word = FENCE.exec(lines[from])![6].trim().split(/\s+/)[0] ?? "";
     blocks.push({ language: word.replace(/[^\w+-].*$/, "").toLowerCase(), code, ...(label ? { label: label[1].trim() } : {}) });
   }
   return blocks;

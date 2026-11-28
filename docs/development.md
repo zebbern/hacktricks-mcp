@@ -116,13 +116,13 @@ To add a scenario, append to `tests/scenarios.json`:
 
 The README quotes these numbers, rounded, with tokens. Run it again when the index or what a tool returns has changed, and move the README with it.
 
-Reference numbers, index of 2,952 pages at upstream `45eade3` and `49dae14`. The tokens were counted on the same reads with tiktoken's `o200k_base`; `cl100k_base` gives the same within 1 percent.
+Reference numbers, an index of 2,953 pages. The tokens were counted on the same reads with tiktoken's `o200k_base`; `cl100k_base` gives the same within 1 percent.
 
 | Read | Characters | Tokens |
 |---|---|---|
 | A search of five hits | 1,965 on average | 545 |
 | A page's outline | 688 median; nine pages in ten under 1,382 | 178 |
-| One section of a page | 1,301 median; nine in ten under 3,026 | 305 |
+| One section of a page | 1,300 median; nine in ten under 3,026 | 305 |
 | A whole page | 8,386 median; nine in ten under 24,962 | 1,955 |
 
 A page is 6.3 times that section in the median page, and under 2.5 times in a tenth of the pages. HackTricks text runs at 3.6 characters to a token in search results and at 4.2 to 4.3 in pages and sections, so the tokens of a later run follow from its characters.
@@ -143,7 +143,7 @@ Why it comes out so:
 
 - Its search hands the query to `rg` as one pattern, so a phrase or a question matches nothing unless a line holds it word for word. In 7 of the 13 searches that did return files, one of the five was the table of contents.
 - It finds headings with a regular expression over every line, so 850 of the 2,689 headings it sees on these pages are `#` comments inside code blocks. The same rule ends 350 sections early and leaves out 1,226,417 characters.
-- A whole page costs the same in both, about 4,150 tokens for the median page. Ours comes in slices of 20,000 characters and came to about 7% more over the 69 pages, because a cut slice repeats the outline.
+- A whole page costs the same in both, about 4,150 tokens for the median page. Ours came in slices of exactly 20,000 characters at the time and came to about 7% more over the 69 pages, because a cut slice repeats the outline.
 
 What it does not show: any server but this one, what its maintainer could make of it, or what a live agent would do with either.
 

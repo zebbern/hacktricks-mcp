@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { INDEX_SCHEMA } from "../src/db.js";
-import { cleanMarkdown, extractCodeBlocks, extractOutline, extractSection, findHeading, withoutFootnotes } from "../src/markdown.js";
+import { cleanMarkdown, codeBlocks, extractCodeBlocks, extractOutline, extractSection, findHeading, withoutFootnotes } from "../src/markdown.js";
 import { startupIndex } from "../src/refresh.js";
 import { scratchCache } from "./scratch-cache.js";
 import { takenByCleaning } from "./sync.js";
@@ -354,10 +354,13 @@ async function main() {
   // backticks. A page that shows a code block inside one, or one whose author
   // left out a closing fence, was read out of step from there on: 15 pages of
   // the books lost 39 real headings from their outlines, listed 35 comments
-  // from inside code as headings, and had their code cleaned as prose. And the
+  // from inside code as headings, and had their code cleaned as prose. The
   // code-only read trimmed each block, so that a block indented inside a list
-  // item lost the indentation of its first line.
-  await check("code is told from prose as markdown has it, and printed as written", async () => {
+  // item lost the indentation of its first line. And a fence that does not
+  // stand alone on its line, after a blockquote marker or a list marker, was
+  // no fence at all: 77 blocks on 55 pages were left out of the code-only
+  // answer, among them the commands of the chattr example below.
+  await check("code is told from prose as markdown has it, and printed as the wiki shows it", async () => {
     const nested = [
       "## Before",
       "",
@@ -384,33 +387,89 @@ async function main() {
       "# not a heading",
       "~~~",
       "",
+      "> ```bash",
+      "> ls -la",
+      "> ```",
+      "",
+      "- ```python",
+      "  # not a heading either",
+      "  ```",
+      "",
       "## Last",
     ].join("\n");
     const headings = extractOutline(nested).map((h) => h.text);
     expect(JSON.stringify(headings) === JSON.stringify(["Before", "After the block", "Later", "Last"]), "headings are not told from code as markdown has it", JSON.stringify(headings));
     const blocks = extractCodeBlocks(nested);
     expect(
-      blocks.length === 3 &&
+      blocks.length === 5 &&
         blocks[0].language === "sql" &&
         blocks[0].code === "select 1\n\n```sql\n-- a shorter fence inside\n```\nselect 2" &&
         blocks[1].code === "ls\n```bash\nls -la" &&
         blocks[2].language === "yaml" &&
-        blocks[2].code === "# not a heading",
+        blocks[2].code === "# not a heading" &&
+        blocks[3].language === "bash" &&
+        blocks[3].code === "ls -la" &&
+        blocks[4].language === "python" &&
+        blocks[4].code === "# not a heading either",
       "a code block is not read with markdown's fence rule",
       JSON.stringify(blocks),
     );
     const cleanedNested = cleanMarkdown(nested);
     expect(takenByCleaning(nested, cleanedNested).length === 0, "the guard reports a nested block the cleaner handled well", takenByCleaning(nested, cleanedNested).join("; "));
     const listed = extractCodeBlocks("1. Run:\n   ```yaml\n   uses: a/b@v1\n   with:\n     key: x\n   ```")[0]?.code;
-    expect(listed === "   uses: a/b@v1\n   with:\n     key: x", "a block indented inside a list item loses the indentation of its first line", JSON.stringify(listed));
+    expect(listed === "uses: a/b@v1\nwith:\n  key: x", "a block inside a list item does not come as the wiki shows it", JSON.stringify(listed));
+    const deeper = extractCodeBlocks("```text\n> ``` one quote deeper\n```")[0]?.code;
+    expect(deeper === "> ``` one quote deeper", "a fence in a deeper quote closes a block it does not belong to", JSON.stringify(deeper));
 
-    // Through the server, on two of those pages.
+    // Through the server, on pages of the books.
     const outline = await call(P, { path: "pentesting-web/sql-injection/mssql-injection.md", outlineOnly: true });
     const listed2: string[] = outline.structuredContent?.outline ?? [];
     expect(!listed2.some((h) => /weirdly built queries|enabling xp_cmdshell/i.test(h)), "comments inside a code block are listed as sections", listed2.filter((h) => /quer|cmdshell/i.test(h)).join(" | "));
     expect(listed2.some((h) => /^References/.test(h.trim())), "the References section of a page with a nested block is missing from its outline", listed2.slice(-4).join(" | "));
+    const nestedCode = await call(P, { path: "pentesting-web/sql-injection/mssql-injection.md", codeOnly: true });
+    expect(/(^|\n)````sql\n/.test(text(nestedCode)) && text(nestedCode).includes("\n```sql\n"), "a block that holds a shorter fence is not printed inside a longer one", text(nestedCode).slice(0, 300));
     const code = await call(P, { path: "windows-hardening/active-directory-methodology/bloodhound.md", codeOnly: true });
-    expect(text(code).includes("\n   rusthound-ce -d corp.local -u svc.collector -p 'Passw0rd!' -c All -z\n"), "a block indented inside a list item comes back without its indentation", text(code).slice(0, 300));
+    expect(/(^|\n)rusthound-ce -d corp\.local -u svc\.collector -p 'Passw0rd!' -c All -z\n/.test(text(code)), "a block inside a list item does not come as the wiki shows it", text(code).slice(0, 300));
+    const quoted = await call(P, { path: "binary-exploitation/rop-return-oriented-programing/ret2lib/ret2lib-printf-leak-arm64.md", codeOnly: true });
+    expect(/(^|\n)qemu-aarch64 -L \/usr\/aarch64-linux-gnu \.\/rop-no-aslr\n/.test(text(quoted)), "commands in a blockquote are not in the code-only answer", text(quoted).slice(0, 300));
+  });
+
+  // A long answer used to be cut at exactly 20,000 characters, which falls
+  // inside a line nearly always and inside a code block in one cut in five
+  // (148 of 676 in the books). The cut now ends a line and, as long as that
+  // leaves a tenth of a slice, stands before a code block.
+  await check("a long answer is cut at the end of a line, and before a code block", async () => {
+    const longPage = "linux-hardening/interesting-files-permissions/linux-capabilities.md";
+    const slices: string[] = [];
+    let offset;
+    for (let calls = 0; calls < 80; calls++) {
+      const r = await call(P, offset ? { path: longPage, offset } : { path: longPage });
+      const s = r.structuredContent;
+      expect(!r.isError && typeof s?.content === "string", "a long page is not read in slices", text(r).slice(0, 200));
+      const size = s.truncated ? s.nextOffset - (offset ?? 0) : s.content.length;
+      slices.push(s.content.slice(0, size));
+      if (!s.truncated) break;
+      expect(s.content[size - 1] === "\n", `the slice that ends at ${s.nextOffset} ends inside a line`, JSON.stringify(s.content.slice(Math.max(0, size - 60), size)));
+      expect(size >= 2_000, `a slice is shorter than a tenth of its size (${size} characters)`, "");
+      offset = s.nextOffset;
+    }
+    const whole = slices.join("");
+    expect(slices.length > 1 && !whole.includes("[TRUNCATED"), "the slices do not join into the page", `${slices.length} slices`);
+    const lines = whole.split("\n");
+    const starts: number[] = [];
+    lines.forEach((line, i) => {
+      starts[i] = i === 0 ? 0 : starts[i - 1] + lines[i - 1].length + 1;
+    });
+    const blocks = codeBlocks(lines);
+    let begun = 0;
+    for (const slice of slices.slice(0, -1)) {
+      const end = begun + slice.length;
+      const cutLine = starts.findIndex((start) => start >= end);
+      // A block the cut line lies in, after its opening fence: the slice then ends inside code.
+      const block = blocks.find(([from, to]) => from < cutLine && cutLine < to);
+      expect(!(block && starts[block[0]] >= begun + 2_000), `the slice that ends at ${end} ends inside a code block that starts in it`, "");
+      begun = end;
+    }
   });
 
   // Windows does not let a file that is open be replaced. A server that

@@ -1,7 +1,7 @@
 {
-  "schema": 6,
+  "schema": 7,
   "books": {
-    "hacktricks": "4d2594bc11e92c7342e3a1527b64d977891af0f9",
+    "hacktricks": "cc40f518f683e4b4af79bf2cdfe941632adb413f",
     "hacktricks-cloud": "9c25224521cd30cdf257bd9991a4fa9f6fcb95d6"
   }
 }

@@ -39,7 +39,7 @@ export interface SearchHit {
  * The sync script then rebuilds, and a server ignores indexes built for another
  * number (src/refresh.ts).
  */
-export const INDEX_SCHEMA = 6;
+export const INDEX_SCHEMA = 7;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS pages (
