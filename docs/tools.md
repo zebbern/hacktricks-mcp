@@ -49,14 +49,14 @@ Reads one page from the index.
 | `book` | string | main book wins | `hacktricks` or `hacktricks-cloud`. Only `README.md` and `banners/hacktricks-training.md` exist in both books; use it to pick one of those. |
 | `outlineOnly` | boolean | false | Return the headings with the size of each section and no content. Takes precedence over `section` and `codeOnly`. |
 | `section` | string | none | Extract one section. A heading with exactly that text is preferred, else the first whose text contains it. Marks, footnote links and double spaces do not count. The answer says when several sections share the name, or when none has the text exactly. |
-| `codeOnly` | boolean | false | Return only the fenced code blocks (commands and payloads), each as it is written, with the language after its fence and the label above it when the page gives one |
+| `codeOnly` | boolean | false | Return only the fenced code blocks (commands and payloads), each as the wiki shows it: a block in a blockquote or a list item without the markers around it, in a fence with its language, with the label above it when the page gives one |
 | `offset` | integer | 0 | Skip this many characters of the page or section. A cut response ends with the offset where the rest continues. |
 
 **Rules**
 
 - The first lines give the title and the link to cite: the page on the public wiki, where a `README.md` is the index of its folder (`.../aws-iam-privesc/`), or the GitHub source for a page the wiki does not publish. Footnote links are not shown.
 - `outlineOnly` is the cheap first read for a long page: a median of 688 characters, and nine pages in ten under 1,382, against a median page of about 10,800 characters in the main book and 7,100 in the Cloud book ([what a read costs](development.md#what-a-read-costs)). Each heading carries the length of its section, and a heading whose section is mostly subsections says so (`24,716 chars in 19 subsections`).
-- Without `section`, returns the whole page in slices of 20,000 characters. A slice that is cut appends the heading outline and ends with `offset=<n>` for the rest. A section without subsections that is longer than 20,000 characters is read the same way.
+- Without `section`, returns the whole page in slices of up to 20,000 characters. A cut is moved back to the end of a line and before a code block, as long as that leaves 2,000 characters, so a command comes whole unless its block fills nearly a whole slice. A slice that is cut appends the heading outline and ends with `offset=<n>` for the rest. A long section without subsections is read the same way.
 - A path is matched as it is, then as the whole ending of a path (with or without `.md`), then as a piece that exactly one page has. A piece that several pages have is not read as one of them: `"kerberos"`, which lies in six paths, returns an error that lists them, and a piece that lies in at least half of the paths (`"e"`) returns only how common it is.
 - Content is cleaned at index time outside code blocks, and nothing inside a code block is touched ([architecture.md](architecture.md#markdown-cleaning)).
 

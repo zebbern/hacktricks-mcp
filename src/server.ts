@@ -15,7 +15,7 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BOOKS } from "./books.js";
 import { lookupPage, searchPages, searchTerms, listCategories, MAX_TERMS, type PageLookup, type PageRow } from "./db.js";
-import { findHeading, sectionText, extractCodeBlocks, withoutFootnotes, plainText, sectionLengths, type CodeBlock, type Heading } from "./markdown.js";
+import { codeBlocks, findHeading, sectionText, extractCodeBlocks, withoutFootnotes, plainText, sectionLengths, type CodeBlock, type Heading } from "./markdown.js";
 import { checkPermissions, type EscalationMatch } from "./permission-check.js";
 import { PROVIDERS, SEVERITIES, type Severity } from "./permissions.js";
 import { refreshInBackground, startupIndex, type Index } from "./refresh.js";
@@ -90,8 +90,47 @@ const READONLY = {
 /** The first line of a page: its title and where a human can read it online (the source link for pages the wiki does not publish). */
 const pageHeader = (page: PageRow) => `# ${withoutFootnotes(page.title)}\n${page.wiki || page.url}\n\n`;
 
-/** One code block as the tool prints it: its label when the page gives one, then the fence with its language. */
-const printCodeBlock = (block: CodeBlock) => `${block.label ? `**${block.label}**\n` : ""}\`\`\`${block.language}\n${block.code}\n\`\`\``;
+/**
+ * One code block as the tool prints it: its label when the page gives one,
+ * then the fence with its language. A block that shows a fence inside it gets
+ * a longer one around it, so that it stays one block for the reader.
+ */
+const printCodeBlock = (block: CodeBlock): string => {
+  const inner = Math.max(2, ...block.code.split("\n").map((line) => /^\s*(`{3,})/.exec(line)?.[1].length ?? 2));
+  return `${block.label ? `**${block.label}**\n` : ""}${"`".repeat(Math.max(3, inner + 1))}${block.language}\n${block.code}\n${"`".repeat(Math.max(3, inner + 1))}`;
+};
+
+/** The most a slice of a long text holds. */
+const SLICE = 20_000;
+
+/**
+ * Where the slice of `content` that starts at `offset` ends: at most SLICE
+ * characters further, and moved back to the end of a line and before any code
+ * block that starts there, as long as that leaves a tenth of a slice. The
+ * notice of where the text continues then never stands inside a line, and a
+ * command is not handed over in two parts unless its block fills nearly a
+ * whole slice.
+ */
+function endOfSlice(content: string, offset: number): number {
+  const hard = Math.min(offset + SLICE, content.length);
+  if (hard >= content.length) return content.length;
+  const lines = content.split("\n");
+  let at = 0;
+  const starts = lines.map((line) => {
+    const start = at;
+    at += line.length + 1;
+    return start;
+  });
+  // The first line that would be cut, and so the line the slice ends before.
+  const cut = starts.findIndex((start) => start >= hard);
+  if (cut < 0) return hard;
+  let end = starts[cut];
+  const floor = offset + SLICE / 10;
+  if (end <= floor) return hard;
+  const block = codeBlocks(lines).find(([from, to]) => from <= cut && cut < to);
+  if (block && starts[block[0]] > floor) end = starts[block[0]];
+  return end;
+}
 
 /** Why a path named no page, and what to do about it. */
 function noPage(found: Exclude<PageLookup, { kind: "page" }>, input: string): string {
@@ -222,8 +261,8 @@ server.registerTool(
       "Retrieve content of a HackTricks page found via hacktricks_search. For a long page, start with " +
       "outlineOnly=true to list its sections with their sizes, then use section= to read one section by " +
       "heading name, or codeOnly=true to get just the commands/payloads. A short page (the search " +
-      "result shows its size) can be read whole. Text comes in slices of 20,000 characters; a cut " +
-      "slice ends with the offset where the rest continues.",
+      "result shows its size) can be read whole. Text comes in slices of up to 20,000 characters, each " +
+      "ending at the end of a line; a cut slice ends with the offset where the rest continues.",
     inputSchema: {
       path: z
         .string()
@@ -302,14 +341,14 @@ server.registerTool(
       content = blocks.length > 0 ? blocks.map(printCodeBlock).join("\n\n") : "(no code blocks found)";
     }
 
-    // A long text comes in slices of MAX characters, and a slice that is cut
-    // says where the next one starts: a section without subsections has no
-    // smaller piece to ask for.
-    const MAX = 20000;
+    // A long text comes in slices, and a slice that is cut says where the
+    // next one starts: a section without subsections has no smaller piece to
+    // ask for.
     const whole = content.length;
-    const slice = content.slice(offset, offset + MAX);
-    const truncated = offset + slice.length < whole;
-    const nextOffset = truncated ? offset + slice.length : undefined;
+    const end = endOfSlice(content, offset);
+    const slice = content.slice(offset, end);
+    const truncated = end < whole;
+    const nextOffset = truncated ? end : undefined;
     if (slice.length === 0) {
       content = `Nothing left to read: the ${section ? "section" : "page"} is ${whole.toLocaleString("en-US")} characters and the offset is ${offset}.`;
     } else {
