@@ -69,7 +69,7 @@ The Cloud book also keeps structured data that is not markdown: its permission l
 
 ## Markdown cleaning
 
-`src/markdown.ts` cleans each page outside code blocks only. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
+`src/markdown.ts` cleans each page outside code blocks only. Code is told from prose as markdown has it: a fence opens a block with its character and its length, and only a fence of the same character, at least as long and with nothing after it closes it. Flipping at every fence instead took 1,095 lines on 15 pages for the other kind of text. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
 
 1. A `{% hint %}` block stays as its text, led by `**Note.**`, `**Tip.**`, `**Warning.**` or `**Caution.**` as its style says. The one that advertises training is dropped, and so is a line of a hint that holds an include.
 2. An HTML comment that starts a line is removed; the wiki does not show it either. One inside a line is content (the XML pages hold `<!--`).
@@ -77,7 +77,7 @@ The Cloud book also keeps structured data that is not markdown: its permission l
 4. An include of the training banner and the `{{#ref}}` and `{{#endref}}` markers are removed wherever they stand, which leaves the reference they wrap. A heading left without text is dropped.
 5. Trailing spaces and runs of three or more blank lines.
 
-The sync script compares each raw page with its cleaned copy and refuses to write an index when cleaning took a heading outside code, a code fence or a line of prose holding a template expression, or changed a code block in any way.
+The sync script compares each raw page with its cleaned copy and refuses to write an index when cleaning took a heading outside code, a code fence or a line of prose holding a template expression, or changed a code block in any way, its fences included.
 
 ## Database schema
 

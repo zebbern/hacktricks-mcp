@@ -309,6 +309,10 @@ async function main() {
     expect(trimmed.some((problem) => problem.includes("code block(s) changed")), "a code block that lost its trailing spaces is not reported", trimmed.join("; ") || "nothing reported");
     const gutted = takenByCleaning(page, cleaned.replace("{% debug %}", ""));
     expect(gutted.some((problem) => problem.includes("code block(s) changed")), "a payload line taken out of a code block is not reported", gutted.join("; ") || "nothing reported");
+    // The cleaner used to put an empty line inside every block, before its closing fence.
+    expect(cleaned.includes("```bash\n{% debug %}\n{{7*7}}\n```"), "a line was added inside a code block", JSON.stringify(cleaned.slice(cleaned.indexOf("```bash"), cleaned.indexOf("```bash") + 40)));
+    const padded = takenByCleaning(page, cleaned.replace("{{7*7}}\n```", "{{7*7}}\n\n```"));
+    expect(padded.some((problem) => problem.includes("code block(s) changed")), "a line added inside a code block is not reported", padded.join("; ") || "nothing reported");
     // Upstream has 32 sections on this page; 4 were left when the cleaner took its payloads for templating.
     const cheatsheet = await call(P, { path: "pentesting-web/pocs-and-polygloths-cheatsheet/README.md", outlineOnly: true });
     expect((cheatsheet.structuredContent?.outline ?? []).length >= 28, "the polyglot cheatsheet has lost sections", text(cheatsheet).slice(0, 600));
@@ -344,6 +348,69 @@ async function main() {
     expect(!exact.isError && !text(exact).includes("(no section is named exactly"), "a section read by its exact name is treated as a partial one", text(exact).slice(0, 300));
     const commands = await call(P, { path: "pentesting-web/pocs-and-polygloths-cheatsheet/README.md", codeOnly: true });
     expect(!commands.isError && text(commands).includes("```bash\n"), "code blocks come back without their language", text(commands).slice(0, 300));
+  });
+
+  // Code used to be told from prose by flipping at every line of three
+  // backticks. A page that shows a code block inside one, or one whose author
+  // left out a closing fence, was read out of step from there on: 15 pages of
+  // the books lost 39 real headings from their outlines, listed 35 comments
+  // from inside code as headings, and had their code cleaned as prose. And the
+  // code-only read trimmed each block, so that a block indented inside a list
+  // item lost the indentation of its first line.
+  await check("code is told from prose as markdown has it, and printed as written", async () => {
+    const nested = [
+      "## Before",
+      "",
+      "````sql",
+      "select 1",
+      "",
+      "```sql",
+      "-- a shorter fence inside",
+      "```",
+      "select 2",
+      "````",
+      "",
+      "## After the block",
+      "",
+      "```bash",
+      "ls",
+      "```bash",
+      "ls -la",
+      "```",
+      "",
+      "## Later",
+      "",
+      "~~~yaml",
+      "# not a heading",
+      "~~~",
+      "",
+      "## Last",
+    ].join("\n");
+    const headings = extractOutline(nested).map((h) => h.text);
+    expect(JSON.stringify(headings) === JSON.stringify(["Before", "After the block", "Later", "Last"]), "headings are not told from code as markdown has it", JSON.stringify(headings));
+    const blocks = extractCodeBlocks(nested);
+    expect(
+      blocks.length === 3 &&
+        blocks[0].language === "sql" &&
+        blocks[0].code === "select 1\n\n```sql\n-- a shorter fence inside\n```\nselect 2" &&
+        blocks[1].code === "ls\n```bash\nls -la" &&
+        blocks[2].language === "yaml" &&
+        blocks[2].code === "# not a heading",
+      "a code block is not read with markdown's fence rule",
+      JSON.stringify(blocks),
+    );
+    const cleanedNested = cleanMarkdown(nested);
+    expect(takenByCleaning(nested, cleanedNested).length === 0, "the guard reports a nested block the cleaner handled well", takenByCleaning(nested, cleanedNested).join("; "));
+    const listed = extractCodeBlocks("1. Run:\n   ```yaml\n   uses: a/b@v1\n   with:\n     key: x\n   ```")[0]?.code;
+    expect(listed === "   uses: a/b@v1\n   with:\n     key: x", "a block indented inside a list item loses the indentation of its first line", JSON.stringify(listed));
+
+    // Through the server, on two of those pages.
+    const outline = await call(P, { path: "pentesting-web/sql-injection/mssql-injection.md", outlineOnly: true });
+    const listed2: string[] = outline.structuredContent?.outline ?? [];
+    expect(!listed2.some((h) => /weirdly built queries|enabling xp_cmdshell/i.test(h)), "comments inside a code block are listed as sections", listed2.filter((h) => /quer|cmdshell/i.test(h)).join(" | "));
+    expect(listed2.some((h) => /^References/.test(h.trim())), "the References section of a page with a nested block is missing from its outline", listed2.slice(-4).join(" | "));
+    const code = await call(P, { path: "windows-hardening/active-directory-methodology/bloodhound.md", codeOnly: true });
+    expect(text(code).includes("\n   rusthound-ce -d corp.local -u svc.collector -p 'Passw0rd!' -c All -z\n"), "a block indented inside a list item comes back without its indentation", text(code).slice(0, 300));
   });
 
   // Windows does not let a file that is open be replaced. A server that

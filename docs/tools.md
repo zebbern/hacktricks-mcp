@@ -49,7 +49,7 @@ Reads one page from the index.
 | `book` | string | main book wins | `hacktricks` or `hacktricks-cloud`. Only `README.md` and `banners/hacktricks-training.md` exist in both books; use it to pick one of those. |
 | `outlineOnly` | boolean | false | Return the headings with the size of each section and no content. Takes precedence over `section` and `codeOnly`. |
 | `section` | string | none | Extract one section. A heading with exactly that text is preferred, else the first whose text contains it. Marks, footnote links and double spaces do not count. The answer says when several sections share the name, or when none has the text exactly. |
-| `codeOnly` | boolean | false | Return only the fenced code blocks (commands and payloads), each with the language after its fence and the label above it when the page gives one |
+| `codeOnly` | boolean | false | Return only the fenced code blocks (commands and payloads), each as it is written, with the language after its fence and the label above it when the page gives one |
 | `offset` | integer | 0 | Skip this many characters of the page or section. A cut response ends with the offset where the rest continues. |
 
 **Rules**
