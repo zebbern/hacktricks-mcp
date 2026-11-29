@@ -17,10 +17,13 @@ scripts/sync.ts
   5. clean the markdown outside code blocks (src/markdown.ts); an index is not
      written when that took a heading, a code fence, a payload line or any
      part of a code block
-  6. build one SQLite FTS5 index, each page tagged with its book (src/db.ts)
-  7. read the Cloud book's permission lists and escalation catalog into tables (src/permissions.ts)
-  8. index the payload collections and Internal All The Things into tables of their own (scripts/sync-payloads.ts)
-  9. write data/{hacktricks.db, toc.json, meta.json, upstream.json}
+  6. swap the code blocks and snippets antivirus software flags for notes that
+     carry the page's link (src/antivirus.ts); nothing is written when a
+     listed text is no longer found
+  7. build one SQLite FTS5 index, each page tagged with its book (src/db.ts)
+  8. read the Cloud book's permission lists and escalation catalog into tables (src/permissions.ts)
+  9. index the payload collections and Internal All The Things into tables of their own (scripts/sync-payloads.ts)
+ 10. write data/{hacktricks.db, toc.json, meta.json, upstream.json}
         |
         v
 dist/main.js (the executable, package.json "bin")
@@ -74,10 +77,10 @@ Two collections sit beside the books, in tables of their own, and reach a caller
 
 | Collection | What the index holds | At the commit of 2026-11-29 |
 |---|---|---|
-| [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (MIT) | Everything: its pages, and every file, a text file that is not a server-side program with its content as written | 63 topics, 105 pages, 294 files |
+| [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (MIT) | Everything: its pages, and every file, a text file that is neither a server-side program nor flagged by antivirus software with its content as written | 63 topics, 105 pages, 294 files |
 | [SecLists](https://github.com/danielmiessler/SecLists) (MIT) | Its file listing, with the README of each folder; every other file by path and size, to download | 146 folders, 6,183 files |
 
-**What a file is** is decided by what it holds, not by its name: about 20 files of Payloads All The Things are named like images and hold a line of code. One exception is decided by the name: a program that runs on a server as it is, by its ending (php, asp, jsp and their variants) or because it is named as a shell, is a `download` even when it is text. A file that is valid UTF-8 without a NUL byte is `text` when it is at most 64 KB, and comes back as written. A larger text file is a `wordlist`: size, line count, first lines and the link to download it. Everything else is a `download`: size and link. A file that the index only lists, as all of SecLists, is a `wordlist` when its ending says list, else a `download`.
+**What a file is** is decided by what it holds, not by its name: about 20 files of Payloads All The Things are named like images and hold a line of code. One exception is decided by the name: a program that runs on a server as it is, by its ending (php, asp, jsp and their variants) or because it is named as a shell, is a `download` even when it is text, and so is a file on the antivirus list. A file that is valid UTF-8 without a NUL byte is `text` when it is at most 64 KB, and comes back as written. A larger text file is a `wordlist`: size, line count, first lines and the link to download it. Everything else is a `download`: size and link. A file that the index only lists, as all of SecLists, is a `wordlist` when its ending says list, else a `download`.
 
 **How they are read** (`scripts/sync-payloads.ts`):
 
@@ -128,7 +131,7 @@ A third collection sits beside the books, in a table of its own, and reaches a c
 
 | What the index holds | At the commit of 2026-11-29 |
 |---|---|
-| [Internal All The Things](https://github.com/swisskyrepo/InternalAllTheThings): every markdown page under `docs/`, cleaned as a book's page is | 167 pages in 9 areas and 16 folders, 1.3 million characters, 1,747 code blocks |
+| [Internal All The Things](https://github.com/swisskyrepo/InternalAllTheThings): every markdown page under `docs/`, cleaned as a book's page is | 167 pages in 9 areas and 16 folders, 1.2 million characters, 1,736 code blocks and 11 notes in place of blocks antivirus software flags |
 
 Left out: the two files at the root of `docs/`, `README.md`, which asks for contributions, and `DISCLAIMER.md`. The repository has no licence file, as the HackTricks books have none.
 
@@ -173,7 +176,7 @@ The list is one scanner's definitions of one day. Another scanner, or a later de
 
 ## Markdown cleaning
 
-`src/markdown.ts` cleans each page outside code blocks only, after its line endings are turned into LF (most pages of Internal All The Things end in CRLF; see [Internal All The Things](#internal-all-the-things)). Code is told from prose as markdown has it: a fence opens a block with its character and its length, and only a bare fence of the same character, at least as long and in a quote of the same depth closes it. A fence may follow blockquote markers and, on the first line of a list item, a list marker (`> ```bash`, `- ```python`). Flipping at every fence instead took 1,095 lines on 15 pages for the other kind of text, and a fence after a quote or list marker was no fence at all, which left 77 blocks on 55 pages out of the code-only answer and out of the guard's sight. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
+`src/markdown.ts` cleans each page outside code blocks only, after its line endings are turned into LF (most pages of Internal All The Things end in CRLF; see [Internal All The Things](#internal-all-the-things)). Code is told from prose as markdown has it: a fence opens a block with its character and its length, and only a bare fence of the same character, at least as long and in a quote of the same depth closes it. A fence may follow blockquote markers and, on the first line of a list item, a list marker (`> ```bash`, `- ```python`). Flipping at every fence instead took 1,095 lines on 15 pages for the other kind of text, and a fence after a quote or list marker was no fence at all, which left 77 blocks on 55 pages out of the code-only answer and out of the guard's sight. A code block is stored as it is, with the one exception of the blocks on the antivirus list, which become notes after cleaning, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
 
 1. A `{% hint %}` block stays as its text, led by `**Note.**`, `**Tip.**`, `**Warning.**` or `**Caution.**` as its style says. The one that advertises training is dropped, and so is a line of a hint that holds an include.
 2. An HTML comment that starts a line is removed; the wiki does not show it either. One inside a line is content (the XML pages hold `<!--`).

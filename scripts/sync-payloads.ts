@@ -8,9 +8,11 @@
  * written to disk, where antivirus software removes the webshells before the
  * indexer gets to them. What it does not hold: the antivirus test file, a
  * program that runs on a server as it is (a shell: antivirus software flags
- * its text wherever that lands in a file, an agent host's log included), and
+ * its text wherever that lands in a file, an agent host's log included), a
+ * file on the antivirus list (src/antivirus.ts), and
  * the pages that only say their content moved to InternalAllTheThings, which
- * has tables of its own. SecLists is nearly two
+ * has tables of its own. In every page that is held, the code blocks and
+ * snippets on that list become notes with the page's link. SecLists is nearly two
  * gigabytes of wordlists and webshells, so only its file listing is fetched (one call to GitHub's API,
  * which allows 60 an hour without a token and more with GITHUB_TOKEN set) and
  * the README of each folder; its files are listed with their path, their size

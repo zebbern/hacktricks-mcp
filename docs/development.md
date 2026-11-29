@@ -62,7 +62,7 @@ npm run eval:workflow -- --misses           # what the skill's route does not fi
 
 The steps are `hacktricks_cloud_permissions` for a question that names cloud permissions, a search with the question (`limit` 5), a search with the technique's name (the `named` form of the question), and `hacktricks_get_toc` with the cloud's word (`K8s`, `AWS - `) or with the rarest topic words of the question. A question is found when an expected page is among the results of a step. The last route of each table is what the skill tells agents to do; the run fails when that route finds the page for less than 90% of the questions, asked either way.
 
-Reference numbers, index of 2,952 pages at upstream `ad8795c` and `49dae14`. Calls and characters are averages over all 89 questions, so the permissions check, which answers 6 of them, comes to 5,038 characters a question.
+Reference numbers, index of 2,953 pages at upstream `8071290` and `9c25224`. Calls and characters are averages over all 89 questions, so the permissions check, which answers 6 of them, comes to 5,038 characters a question.
 
 | Route | Found | Calls | Characters read |
 |---|---|---|---|
@@ -264,6 +264,7 @@ The gates run inside the repository on CI's Node version, so they miss three thi
 - **The packed package.** Run `npm run sync` first, then install the tarball somewhere else and start it from another folder. A package that looked for its index next to the working directory would fail here and pass everywhere else.
 - **The oldest Node that `engines` allows.** Run the gates and both smoke tests once on Node 22.13 or a later 22.x.
 - **A change to the sync workflow.** CI does not run `sync.yml`. Start it by hand after merging a change to it (`gh workflow run sync.yml --ref main`) and read its steps until the end.
+- **Texts antivirus software flags in the new index.** When the sync finds that upstream moved, pages changed that nobody has scanned. Scan the index again before the release ([The antivirus list](#the-antivirus-list)).
 
 ```bash
 npm pack --pack-destination /tmp/ht-pack
@@ -277,7 +278,7 @@ The last command must print `hacktricks-mcp running on stdio` and exit 0. It pac
 
 Defined by `files` in `package.json`: `dist/`, `data/hacktricks.db`, `data/toc.json`, `data/meta.json`. The index inside the package is the one the release job builds from upstream when it releases, and every sync publishes a release, so users always get the freshest index that passed the gates.
 
-The index is 74 MB unpacked, 57 MB of it the two books' pages, 7 MB the permission data, 7 MB the payload collections and 2 MB Internal All The Things, and makes the npm tarball 27 MB.
+The index is 74 MB unpacked, 57 MB of it the two books' pages, 7 MB the permission data, 7 MB the payload collections and 2 MB Internal All The Things, and makes the npm tarball 26.5 MB.
 
 ## CI
 

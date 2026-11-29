@@ -31,7 +31,7 @@ Ranked full-text search over the pages of both books.
 | Question | Found after one search | Found first | Found after the route the skill gives |
 |---|---|---|---|
 | names the technique | 85 of 89 | 79% | 89 of 89 |
-| only describes the situation, searched as typed | 51 of 89 | 26% | 89 of 89 |
+| only describes the situation, searched as typed | 51 of 89 | 25% | 89 of 89 |
 
 **Returns** (structured): `results[]` with `pageId`, `book`, `path`, `title`, `category`, `url`, `wikiUrl`, `chars`, `snippet`.
 
@@ -109,7 +109,7 @@ A call returns about 1,000 to 3,000 characters when a few techniques apply and a
 
 ## The payload tools
 
-Three tools answer lookups in two collections that sit beside the books and never mix into their answers ([architecture.md](architecture.md#payload-collections)): [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (63 topics: 105 pages and 294 files, every text file that is not a server-side program held as written) and [SecLists](https://github.com/danielmiessler/SecLists) (146 folders, 6,183 wordlists and webshells, listed with size and download link). Both take a name, a path, a link or a term, never a question: the agent decides what it needs, and the skill says which call to make.
+Three tools answer lookups in two collections that sit beside the books and never mix into their answers ([architecture.md](architecture.md#payload-collections)): [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (63 topics: 105 pages and 294 files, every text file that is neither a server-side program nor flagged by antivirus software held as written) and [SecLists](https://github.com/danielmiessler/SecLists) (146 folders, 6,183 wordlists and webshells, listed with size and download link). Both take a name, a path, a link or a term, never a question: the agent decides what it needs, and the skill says which call to make.
 
 ### payloads_topics
 

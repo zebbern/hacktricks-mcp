@@ -1,13 +1,17 @@
 /**
- * Sync the HackTricks books (src/books.ts) and the payload collections
- * (src/payloads.ts) with upstream and rebuild the search index.
+ * Sync the HackTricks books (src/books.ts), the payload collections
+ * (src/payloads.ts) and Internal All The Things (src/internal.ts) with
+ * upstream and rebuild the search index.
  *
- * 1. Resolve each repository's master SHA via `git ls-remote` (no clone needed)
+ * 1. Resolve each repository's default-branch SHA via `git ls-remote` (no clone needed)
  * 2. Skip the rebuild entirely if data/meta.json already matches those SHAs
  * 3. Download each book's tarball and index every .md under src/ into one
  *    database, tagged with its book, plus the permission data of a book that
- *    has it (src/permissions.ts); then index the payload collections
- *    (scripts/sync-payloads.ts) into the same database. Writes:
+ *    has it (src/permissions.ts); then index the collections
+ *    (scripts/sync-payloads.ts) into the same database. In every page, the
+ *    code blocks and snippets antivirus software flags become notes with the
+ *    page's link (src/antivirus.ts), and a listed text that is no longer
+ *    found stops the build. Writes:
  *    - data/hacktricks.db  (SQLite FTS5)
  *    - data/toc.json       (each book's SUMMARY.md tree, keyed by book id)
  *    - data/meta.json      (upstream SHAs, sync time, counts, index schema)
