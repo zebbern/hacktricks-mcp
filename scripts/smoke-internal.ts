@@ -140,13 +140,24 @@ async function main() {
     expect(path2.structuredContent?.path === "redteam/evasion" && path2.structuredContent?.pages?.length === count("SELECT count(*) AS n FROM internal_pages WHERE folder = 'redteam/evasion'"), "a folder by its path", text(path2).slice(0, 200));
   });
 
-  await check("a name several pages fit lists them; a name none has points at the pages that hold its words", async () => {
+  await check("a name several pages fit lists them, by title or by file name; a name none has points at the pages that hold its words", async () => {
     const several = await call(G, { target: "linux" });
     expect(several.isError === true && text(several).includes("fits 4 pages") && text(several).includes("Linux - Evasion") && text(several).includes("[redteam/evasion/linux-evasion.md]"), "four pages fit 'linux'", text(several).slice(0, 240));
     const none = await call(G, { target: "gpo" });
     expect(none.isError === true && text(none).startsWith('No page or folder of Internal All The Things is named "gpo"') && text(none).includes("active-directory/ad-adds-group-policy-objects.md"), "'gpo' points at the Group Policy Objects page", text(none).slice(0, 240));
     const nothing = await call(G, { target: "zqxjkwqz" });
     expect(text(nothing).includes("and none holds its words") && text(nothing).includes("hacktricks_search"), "nothing by that name says where else to look", text(nothing).slice(0, 240));
+    // A word that names one page by its title and another by the name of its file names none of them for reading. "edr" used to read "Elastic EDR" and say nothing of edr-bypass.md.
+    const edr = await call(G, { target: "edr" });
+    expect(
+      edr.isError === true && text(edr).includes('"edr" fits 2 pages') && text(edr).includes("Elastic EDR  [redteam/evasion/elastic-edr.md]") && text(edr).includes("Endpoint Detection and Response  [redteam/evasion/edr-bypass.md]  (its file is named after the word)"),
+      "a word shared by a title and a file name lists both",
+      text(edr).slice(0, 400),
+    );
+    const iam = await call(G, { target: "iam" });
+    expect(iam.isError === true && text(iam).includes("Azure AD - IAM") && text(iam).includes("AWS - Identity & Access Management"), "a word of one title and of another file's name lists both", text(iam).slice(0, 300));
+    expect((await call(G, { target: "rodc" })).structuredContent?.path === "active-directory/ad-adds-rodc.md", "a word that only one file is named after is still read", "");
+    expect((await call(G, { target: "phishing" })).structuredContent?.path === "redteam/access/phishing.md", "a page titled with the word itself is still read", "");
   });
 
   await check("a page is read as its outline, in one section and as its code blocks; the slices of a long page join", async () => {

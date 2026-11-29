@@ -79,11 +79,13 @@ export type InternalLookup =
   | { kind: "page"; page: InternalPageRow }
   /** `folder` is the folder to list; the empty folder is the whole map. */
   | { kind: "folder"; folder: string }
-  /** Titles that have every word of the target, when more than one does. */
-  | { kind: "several"; titles: { title: string; path: string }[] }
+  /** The pages a name fits, when it fits more than one: by its title, or by the name of its file. */
+  | { kind: "several"; titles: { title: string; path: string; by: "title" | "file" }[] }
   | { kind: "none" };
 
 const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+/** The words of a page's file name, without its ending and its folders. */
+const fileWords = (pagePath: string): string[] => words(pagePath.split("/").pop()?.replace(/\.md$/i, "") ?? "");
 
 /**
  * What a target names, in this order:
@@ -93,14 +95,19 @@ const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]+/g)
  * 3. A page's title as it is ("Cobalt Strike", "Mimikatz").
  * 4. An area by its name ("cloud", "redteam"), then a folder by the last
  *    name of its path, when only one has it ("aws", "azure", "evasion").
- * 5. The one page whose title has every word of the target as a whole word
- *    ("reverse shell", "amsi bypass", "ESC8"). Several: they are listed.
- * 6. A single word that lies in exactly one page's path ("rodc", "rbcd",
- *    "gmsa": the file's name says it where the title spells it out).
+ * 5. The pages whose title has every word of the target as a whole word
+ *    ("reverse shell", "amsi bypass", "ESC8"), and the pages whose file is
+ *    named after every word of it ("rodc", "gmsa", "aws iam": the file's
+ *    name says it where the title spells it out). One is read; several are
+ *    listed, whichever way they are named. "edr" is a word of the title
+ *    "Elastic EDR" and of the name of `edr-bypass.md`, whose title spells
+ *    it out, and reading the first of the two said nothing of the second.
  *
  * A folder comes before the titles that merely contain its word ("devops" is
  * the folder of CI/CD pages, not the one page about Azure DevOps), and an
- * exact title before the folder ("docker" and "kubernetes" are pages).
+ * exact title before the folder ("docker" and "kubernetes" are pages). A
+ * name that several pages share is never read as one of them, as in the
+ * payload tools.
  */
 export function findInternal(db: DatabaseSync, target: string): InternalLookup {
   const folders = internalFolders(db);
@@ -129,7 +136,7 @@ export function findInternal(db: DatabaseSync, target: string): InternalLookup {
   const named = folders.filter((f) => f.folder && key(f.folder.split("/").pop() ?? "") === key(text));
   if (named.length === 1) return { kind: "folder", folder: named[0].folder };
 
-  // 5.
+  // 5. The pages whose title has every word of the target, and the pages whose file is named after every word of it ("rodc", "gmsa", "aws iam"): one is read and several are listed, whichever way they are named.
   const wanted = [...new Set(words(text))];
   if (wanted.length === 0) return { kind: "none" };
   const has = (title: string) => {
@@ -137,13 +144,10 @@ export function findInternal(db: DatabaseSync, target: string): InternalLookup {
     return wanted.every((w) => have.has(w));
   };
   const hits = pages.filter((p) => has(p.title));
-  if (hits.length === 1) return { kind: "page", page: hits[0] };
-  if (hits.length > 1) return { kind: "several", titles: hits.map((p) => ({ title: p.title, path: p.path })) };
-
-  // 6.
-  const word = wanted.length === 1 ? wanted[0] : "";
-  const inPath = word ? pages.filter((p) => words(p.path.replace(/\.md$/i, "")).includes(word)) : [];
-  return inPath.length === 1 ? { kind: "page", page: inPath[0] } : { kind: "none" };
+  const byFile = pages.filter((p) => !hits.includes(p) && wanted.every((w) => fileWords(p.path).includes(w)));
+  const candidates = [...hits.map((page) => ({ page, by: "title" as const })), ...byFile.map((page) => ({ page, by: "file" as const }))];
+  if (candidates.length === 0) return { kind: "none" };
+  return candidates.length === 1 ? { kind: "page", page: candidates[0].page } : { kind: "several", titles: candidates.map(({ page, by }) => ({ title: page.title, path: page.path, by })) };
 }
 
 /**

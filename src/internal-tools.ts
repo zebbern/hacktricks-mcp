@@ -153,7 +153,8 @@ export function registerInternalTools(server: McpServer, active: () => Index): v
         "('aws', 'azure', 'evasion', 'cloud') lists its pages; no target returns the map of the collection " +
         "(shells, PowerShell, Mimikatz, Active Directory with the certificate attacks ESC1 to ESC15, AWS and Azure " +
         "checklists, C2 frameworks, red team access, evasion, persistence, CI/CD attacks). " +
-        "A page is read whole, as its outline, in one section or as its code blocks. It takes a name or a path, not a question.",
+        "A page is read whole, as its outline, in one section or as its code blocks. A name that several pages share, by their " +
+        "title or by the name of their file, lists them instead of reading one ('edr'). It takes a name or a path, not a question.",
       inputSchema: {
         target: z
           .string()
@@ -201,7 +202,11 @@ export function registerInternalTools(server: McpServer, active: () => Index): v
         return { content: [{ type: "text", text: answer.text }], structuredContent: { ...rest, kind: "page", title: name, sourceUrl: found.page.source } };
       }
       if (found.kind === "several") {
-        const list = found.titles.slice(0, TITLES_SHOWN).map((t) => `  ${t.title}  [${t.path}]`).join("\n");
+        // A page the word names by the name of its file says so, because its title does not.
+        const list = found.titles
+          .slice(0, TITLES_SHOWN)
+          .map((t) => `  ${t.title}  [${t.path}]${t.by === "file" ? "  (its file is named after the word)" : ""}`)
+          .join("\n");
         const more = found.titles.length > TITLES_SHOWN ? `\n  ... and ${count(found.titles.length - TITLES_SHOWN)} more; internal_search finds them.` : "";
         return error(
           `"${shown(asked)}" fits ${count(found.titles.length)} pages of Internal All The Things, so none was read. Pass a title, or more of its words:\n${list}${more}`,
