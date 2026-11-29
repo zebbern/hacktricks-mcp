@@ -195,8 +195,7 @@ Reads a page by its name, or lists a folder, an area or the whole collection.
 2. The path of a page (with or without `.md` and `docs/`), then of a folder.
 3. A page's title as it is (`Cobalt Strike`, `Mimikatz`, `Docker`).
 4. An area by its name (`cloud`, `redteam`), then a folder by the last name of its path when only one has it (`aws`, `azure`, `evasion`).
-5. The one page whose title has every word of the target as a whole word (`reverse shell`, `amsi bypass`). When several do, the answer lists them with their paths and reads none: `linux` fits four pages.
-6. A single word that lies in exactly one page's path (`rodc`, `rbcd`), where the file is named after the technique and the title spells it out.
+5. The pages whose title has every word of the target as a whole word (`reverse shell`, `amsi bypass`), and the pages whose file is named after every word of it (`rodc`, `gmsa`, `aws iam`), where the title spells it out. When several fit, by title or by file, the answer lists them with their paths and reads none: `linux` fits four pages, and `edr` fits *Elastic EDR* by its title and the *Endpoint Detection and Response* page by its file, `edr-bypass.md`.
 
 A name that fits nothing is an error that points at the pages a search for its words finds, at most five, so that the next call is a read. A folder comes before the titles that merely contain its word: `devops` is the folder of CI/CD pages, not the one page about Azure DevOps. An exact title comes before a folder.
 
@@ -222,9 +221,9 @@ A name that fits nothing is an error that points at the pages a search for its w
 
 | Need | Reached | Calls | Characters read |
 |---|---|---|---|
-| names the page: `internal_get` by name, which reads the page whole | 90 of 92 | 1.03 | 8,381 |
+| names the page: `internal_get` by name, which reads the page whole | 92 of 92 | 1.04 | 8,210 |
 | the same: `internal_search` with the name | 92 of 92 | 1.00 | 999 |
-| described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,188 |
+| described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,189 |
 
 The first of the five results is an expected page for 98% of the needs searched by name and for 97% searched as typed. So the skill has agents search first, with the name or with the words of the need, read the titles, and then read the best one.
 

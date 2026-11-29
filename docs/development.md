@@ -118,9 +118,9 @@ Reference numbers, index at upstream `203bb0c`. Calls and characters are average
 
 | Route | Reached | Calls | Characters read |
 |---|---|---|---|
-| The need names the page: `internal_get` by name, which reads the page whole | 90 of 92 | 1.03 | 8,381 |
+| The need names the page: `internal_get` by name, which reads the page whole | 92 of 92 | 1.04 | 8,210 |
 | The same: `internal_search` with the name | 92 of 92 | 1.00 | 999 |
-| The need is described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,188 |
+| The need is described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,189 |
 
 The first of the five results is an expected page for 98% of the needs searched by name and for 97% searched as typed. A fixture looks like this:
 
@@ -169,7 +169,7 @@ For the internal lookup, measured on `tests/internal.json`:
 
 - Leave the ranking to the full-text index's column weights, with the title weighted 10: the page titled *Read Only Domain Controller* came sixth for "extract credentials from a read only domain controller". Those weights multiply how often a term occurs in a column, and that saturates, so a weight of 10 is worth about two mentions in the body. The credit a title gets is figured out in code instead ([tools.md](tools.md#internal_search)).
 - How much that title credit counts, for a title that carries every term of the query: with 0 a search as typed reaches 89 of the 92 described needs and a search by name 91; with 1, 91 and 92; with 2, 92 and 92; with 4 and 8 the same as 2. It is 2.
-- Have the skill start with a lookup by name, as the payload rule does: 90 of 92 at about 8,400 characters, because such a lookup reads the page whole. The search reaches 92 of 92 for about 1,000, so the skill has agents search first.
+- Have the skill start with a lookup by name, as the payload rule does: 92 of 92 at about 8,200 characters in 1.04 calls, because such a lookup reads the page whole, and a name several pages fit lists them first. The search reaches 92 of 92 for about 1,000, so the skill has agents search first.
 - Find an area only through the folders that lie under it: "cloud" and "redteam" hold no page directly, so a lookup by either name listed three titles that happen to contain the word. The smoke test caught it; an area is now found by its name, whatever lies under it.
 
 ## What a read costs
