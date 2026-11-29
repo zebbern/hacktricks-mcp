@@ -87,13 +87,23 @@ export function riskRows(provider: Provider, file: Mapping): RiskRow[] {
   return rows;
 }
 
+/**
+ * The combination rules of a categorization file, one row per rule. The book
+ * lists `s3:GetObject` twice among the combinations AWS rates high; a second
+ * entry with the permissions of the first, under the same severity, is the
+ * same rule and is stored once.
+ */
 export function combinationRows(provider: Provider, combinations: Mapping | undefined): CombinationRow[] {
   const rows: CombinationRow[] = [];
+  const seen = new Set<string>();
   for (const severity of SEVERITIES) {
     const lists = combinations?.[severity];
     if (!Array.isArray(lists)) continue;
     for (const list of lists) {
       if (Array.isArray(list) && list.every((p) => typeof p === "string")) {
+        const key = `${severity}\n${[...list].sort().join("\n")}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
         rows.push({ provider, severity, permissions: list as string[] });
       }
     }
