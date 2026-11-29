@@ -171,6 +171,16 @@ async function main() {
     expect(list.structuredContent.content === undefined && list.structuredContent.lines > 1000, "no content, the lines", list.structuredContent.lines);
     const shell = await call(G, { target: "Web-Shells/JSP/simple-shell.jsp" });
     expect(shell.structuredContent.kind === "download" && shell.structuredContent.content === undefined && shell.structuredContent.rawUrl.includes("danielmiessler/SecLists/"), "a webshell is listed, not held", text(shell).slice(0, 200));
+    // The same for a webshell of Payloads All The Things, however it is disguised, and for a page of server-side code.
+    for (const path of ["Upload Insecure Files/Extension PHP/shell.php", "Upload Insecure Files/Extension ASP/shell.cer", "Upload Insecure Files/Configuration Apache .htaccess/.htaccess_shell", "Upload Insecure Files/Server Side Include/exec.shtml"]) {
+      const res = await call(G, { target: path });
+      expect(res.structuredContent.kind === "download" && res.structuredContent.content === undefined, `${path} is listed, not held`, JSON.stringify(res.structuredContent?.kind));
+    }
+    expect(text(await call(G, { target: "Upload Insecure Files/Extension PHP/shell.php" })).includes("Server program"), "named as what it is", "");
+    // And no held text is a server program by name.
+    const held = db.prepare("SELECT count(*) AS n FROM payload_files WHERE content IS NOT NULL").get() as { n: number };
+    const heldPrograms = db.prepare("SELECT count(*) AS n FROM payload_files WHERE content IS NOT NULL AND (path LIKE '%shell.%' OR path LIKE '%.php' OR path LIKE '%.asp%' OR path LIKE '%.jsp%')").get() as { n: number };
+    expect(heldPrograms.n === 0 && held.n > 100, "no held text is a server program", `${heldPrograms.n} of ${held.n}`);
     // The antivirus test file is listed with its link and never held.
     const every = db.prepare("SELECT count(*) AS n FROM payload_files WHERE content LIKE '%EICAR-STANDARD-ANTIVIRUS-TEST-FILE%'").get() as { n: number };
     expect(every.n === 0 && row("SELECT kind FROM payload_files WHERE path = 'Upload Insecure Files/EICAR/eicar.txt'")?.kind === "download", "the antivirus test file", every.n);

@@ -91,11 +91,11 @@ Reference numbers, index at upstream `08ea40e` and `ba0ab41`. Calls and characte
 
 | Route | Reached | Calls | Characters read |
 |---|---|---|---|
-| The need names the technique or folder: `payloads_search` with the name | 44 of 46 | 1.52 | 2,009 |
-| The same: `payloads_get` by name, then a search with the name | 46 of 46 | 1.61 | 2,541 |
-| The need is described in the agent's words: `payloads_search` as typed only | 43 of 46 | 1.19 | 1,452 |
-| The same: the map with a telling word | 37 of 46 | 2.32 | 3,557 |
-| The same: search as typed, name it and get it, then the map | 46 of 46 | 1.30 | 1,524 |
+| The need names the technique or folder: `payloads_search` with the name | 44 of 46 | 1.57 | 2,102 |
+| The same: `payloads_get` by name, then a search with the name | 46 of 46 | 1.61 | 2,542 |
+| The need is described in the agent's words: `payloads_search` as typed only | 43 of 46 | 1.19 | 1,437 |
+| The same: the map with a telling word | 37 of 46 | 2.32 | 3,559 |
+| The same: search as typed, name it and get it, then the map | 46 of 46 | 1.30 | 1,507 |
 
 With `--strict`, counting only the best target of each need, the lookup by name still reaches 46 of 46 and a search with the name 44.
 
@@ -138,8 +138,9 @@ For the payload lookup, measured on `tests/payloads.json`:
 - Keep the words that say what is wanted (`list`, `payload`, `wordlist`): 41 instead of 43. "Wordlist" alone matched the readme of every folder of SecLists before the list asked for.
 - Sort by what is named after every term first, then by what holds all of them: 34 of 46 and 2,579 characters. The two tables keep their word statistics apart, and half of the files of SecLists lie under one folder, so a file's own folder is worth nothing to a score that counts how rare a word is.
 - Resolve a multi-word name through any word that one topic's description has: "Extension PHP" answered *Web-Shells/Vtiger*, whose readme says "extension". Only a single word resolves through a description now.
+- Tell a server-side program by the tags it holds (`<?php`, `<%`): that took the `.htaccess` bypass files, `web.config`, a list of command-injection payloads wrapped in PHP and the XSS lists (they hold an encoded `<`) along with the shells, 58 files against 51. A shell is told by its ending and by the word in its name.
 - Look for the name's letters in a topic's name: "SQL Injection" was called ambiguous with "NoSQL Injection". The words have to be whole.
-- Hold the webshells of SecLists as text: antivirus software flags most of them wherever their text lands in a file it scans, among them an agent host's transcript log, and a link serves as well for a whole program ([architecture.md](architecture.md#payload-collections)).
+- Hold webshells as text: antivirus software flags their text wherever it lands in a file it scans. A live agent that read ten shells through the tool got nothing back, because the host's file for that output was quarantined, and Defender flagged the session's own log file. A link serves as well for a whole program ([architecture.md](architecture.md#payload-collections)).
 
 ## What a read costs
 

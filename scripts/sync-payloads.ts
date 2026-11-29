@@ -4,9 +4,11 @@
  * Payloads All The Things comes as one tarball and is read whole into memory:
  * every file is indexed, a text file with its content. Nothing of it is
  * written to disk, where antivirus software removes the webshells before the
- * indexer gets to them. The one file it does not hold is the antivirus test
- * file (src/payloads.ts), and the pages it leaves out are those that only say
- * their content moved to InternalAllTheThings. SecLists is nearly two
+ * indexer gets to them. What it does not hold: the antivirus test file, a
+ * program that runs on a server as it is (a shell: antivirus software flags
+ * its text wherever that lands in a file, an agent host's log included), and
+ * the pages that only say their content moved to InternalAllTheThings
+ * (src/payloads.ts). SecLists is nearly two
  * gigabytes of wordlists and webshells, so only its file listing is fetched (one call to GitHub's API,
  * which allows 60 an hour without a token and more with GITHUB_TOKEN set) and
  * the README of each folder; its files are listed with their path, their size
@@ -26,6 +28,7 @@ import {
   extensionOf,
   fileText,
   isAntivirusTest,
+  isServerProgram,
   kindOfListed,
   kindOfText,
   payloadFileUrl,
@@ -187,9 +190,9 @@ function rowsOf(
       });
       continue;
     }
-    // A file that was read is what its content is, unless it is the antivirus test file; one that is only listed is known by its name.
+    // A file that was read is what its content is, unless it is the antivirus test file or a program that runs on a server as it is: those, like every file that is only listed, are known by their name.
     const read = entry.buffer ? fileText(entry.buffer) : null;
-    const text = read !== null && !isAntivirusTest(read) ? read : null;
+    const text = read !== null && !isAntivirusTest(read) && !isServerProgram(entry.path) ? read : null;
     const kind: FileKind = entry.buffer ? kindOfText(text) : kindOfListed(entry.path);
     files.push({
       source_id: source.id,

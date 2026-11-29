@@ -30,7 +30,7 @@ import {
   type PayloadPageRow,
   type PayloadTopicRow,
 } from "./payloads-db.js";
-import { PAYLOAD_SOURCES, nameKey, payloadFolderUrl, payloadLink, sizeOf, type FileKind } from "./payloads.js";
+import { PAYLOAD_SOURCES, isServerProgram, nameKey, payloadFolderUrl, payloadLink, sizeOf, type FileKind } from "./payloads.js";
 import type { PayloadSource } from "./payloads.js";
 import { endOfSlice, outlineLines, printCodeBlock, shown } from "./reading.js";
 import type { Index } from "./refresh.js";
@@ -56,9 +56,11 @@ const CANDIDATES_SHOWN = 8;
 const NO_PAYLOADS =
   "This index has no payload collections: it was built by a version before 0.4.0. Update the package (npx -y @zebbern/hacktricks-mcp@latest), or run npm run sync and restart the server.";
 
-/** What a file that is not text is, from its name. */
+/** What a file whose text the index does not hold is, from its name. */
 function whatItIs(name: string): string {
   const ext = name.split(".").pop()!.toLowerCase();
+  // A shell or a page of server-side code: it is downloaded, not read.
+  if (isServerProgram(name)) return "Server program";
   if (["png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "svgz", "tif", "tiff"].includes(ext)) return "Image";
   if (["mp4", "avi", "mov", "mkv", "webm", "mp3", "wav", "swf", "flv"].includes(ext)) return "Media";
   if (["zip", "gz", "tgz", "tar", "7z", "rar", "bz2", "xz", "jar", "war"].includes(ext)) return "Archive";
@@ -327,8 +329,9 @@ function readFile(file: PayloadFileRow, offset: number): Answer {
   // The block stands in the text only: structured content holds the file's text, so that slices join.
   const content = slice + notice;
   const body = slice.length === 0 ? `Nothing left to read: the file is ${count(whole.length)} characters and the offset is ${offset}.` : `${fence}${language}\n${slice}\n${fence}${notice}`;
+  // The raw link stands in the text too: an agent that writes the text out through its own tools can change its line endings, and a download keeps the file byte for byte.
   return {
-    text: `File: ${file.path}\nText, ${sizeOf(file.bytes)}, ${count(file.lines ?? 0)} lines.${where}\n${file.url}\n\n${body}`,
+    text: `File: ${file.path}\nText, ${sizeOf(file.bytes)}, ${count(file.lines ?? 0)} lines.${where}\n${file.url}\nRaw: ${file.raw_url}\n\n${body}`,
     structured: { kind: "text", ...facts, lines: file.lines, content, truncated, ...(nextOffset !== undefined ? { nextOffset } : {}) },
   };
 }
@@ -467,7 +470,8 @@ export function registerPayloadTools(server: McpServer, active: () => Index): vo
       title: "Payload Collections Map",
       description:
         "The map of two payload collections: Payloads All The Things, a topic per attack type with its pages and ready-made files " +
-        "(payload lists, bypass files, polyglots), and SecLists, wordlists and webshells by use, listed with their sizes and download links. " +
+        "(payload lists, bypass files, polyglots), and SecLists, wordlists and webshells by use, listed with their sizes and download links; " +
+        "a webshell is listed in both, never held as text. " +
         "Read it once to see what exists; a filter word narrows it to the topics and folders whose name, description or file names contain it. " +
         "It takes a word, not a question. Read a topic, folder or file with payloads_get.",
       inputSchema: {
@@ -500,7 +504,8 @@ export function registerPayloadTools(server: McpServer, active: () => Index): vo
         "Read one thing of the payload collections by name or by path. A topic by name ('SQL Injection', 'upload', 'jwt') lists its pages, its files " +
         "and the sections of its README; a folder of SecLists ('Passwords/Default-Credentials') lists its wordlists with sizes; a page is read whole, " +
         "in one section or as its code blocks; a text file of Payloads All The Things (a bypass file, a payload list, a polyglot) comes back as written, " +
-        "ready to be saved under its name; a wordlist, a webshell of SecLists or a binary file comes back with its size and its download link. " +
+        "ready to be saved under its name; a webshell or other server-side program (in either collection), a wordlist or a binary file " +
+        "comes back with its size and its download link. " +
         "It takes a name, a path or a link, not a question: " +
         "payloads_topics shows what exists, payloads_search finds a term. Text comes in slices of up to 20,000 characters.",
       inputSchema: {

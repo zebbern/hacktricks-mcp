@@ -42,7 +42,8 @@ Payloads All The Things holds a topic per attack type: pages, and files such as 
 2. **A need you cannot name**: call `payloads_search` with the words you have, then name the technique behind the hits and call `payloads_get` with that name. `match: "exact"` finds text as typed and returns its lines.
 3. **To look around**: `payloads_topics` gives the map (about 16,000 characters, less with a `filter` word). Read it once at most.
 
-- A text file of Payloads All The Things comes back as written: save it under its name. A wordlist, a webshell of SecLists or a binary comes back with its link: download it from there.
+- A text file of Payloads All The Things comes back as written, with a raw link: save it under its name, or download it from the raw link when its bytes have to stay as they are (a polyglot, a file with Windows line endings).
+- A program that runs on a server as it is (a webshell, a page of server-side code), in either collection, comes back with its download link and not as text. A wordlist or a binary does too. Download it from there.
 - Antivirus software flags many of these files when they are written to disk. Say so when you hand one over.
 
 ## Read the smallest part that answers

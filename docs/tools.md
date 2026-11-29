@@ -109,7 +109,7 @@ A call returns about 1,000 to 3,000 characters when a few techniques apply and a
 
 ## The payload tools
 
-Three tools answer lookups in two collections that sit beside the books and never mix into their answers ([architecture.md](architecture.md#payload-collections)): [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (63 topics: 105 pages and 294 files, every text file held as written) and [SecLists](https://github.com/danielmiessler/SecLists) (146 folders, 6,183 wordlists and webshells, listed with size and download link). Both take a name, a path, a link or a term, never a question: the agent decides what it needs, and the skill says which call to make.
+Three tools answer lookups in two collections that sit beside the books and never mix into their answers ([architecture.md](architecture.md#payload-collections)): [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (63 topics: 105 pages and 294 files, every text file that is not a server-side program held as written) and [SecLists](https://github.com/danielmiessler/SecLists) (146 folders, 6,183 wordlists and webshells, listed with size and download link). Both take a name, a path, a link or a term, never a question: the agent decides what it needs, and the skill says which call to make.
 
 ### payloads_topics
 
@@ -140,9 +140,9 @@ Anything several things share is not read. The answer names the candidates inste
 
 - A topic or folder (median about 900 characters): what it holds, and the sections of its README when that has more than one and is at least 3,000 characters. Pages are listed with their size. Files of Payloads All The Things come by name with their kind; files of SecLists by size, the smallest first, at most 60 directly in the folder. Subfolders come with what they hold.
 - A page: as `hacktricks_get_page` returns it, with the link to the file at the commit the index holds.
-- A text file (217): its content as written, in one block; `content` is the text itself. A long text comes in slices like a page.
+- A text file (164): its content as written, in one block; `content` is the text itself. The answer also carries the raw link, to save the file byte for byte when an agent's own tools would not. A long text comes in slices like a page.
 - A wordlist (5 of Payloads All The Things, 6,064 of SecLists): size, line count and first lines where the index read it, and the link to download it.
-- Any other file (191): what it is, its size and the link to download it.
+- Any other file (244), among them every webshell and every page of server-side code of either collection: what it is, its size and the link to download it. A program that runs on a server as it is, by its ending or because it is named as a shell, is never held as text: antivirus software flags that text wherever it lands in a file, an agent host's session log included.
 
 **Returns** (structured): `kind` (`topic`, `page`, `text`, `wordlist`, `download`), `source`, `path`, `name`, `url`, `rawUrl` (a file as plain text), `bytes`, `lines`, `description`, `pages[]`, `files[]`, `subfolders[]`, `readme`, `outline`, `content`, `truncated`, `nextOffset`.
 
@@ -166,11 +166,11 @@ Anything several things share is not read. The answer names the candidates inste
 
 | Need | Reached | Calls | Characters read |
 |---|---|---|---|
-| names the technique or folder: `payloads_get` by name | 46 of 46 | 1.61 | 2,541 |
-| the same: `payloads_search` with the name | 44 of 46 | 1.52 | 2,009 |
-| described in the agent's words: `payloads_search` as typed | 43 of 46 | 1.19 | 1,452 |
-| the same: the map with a telling word | 37 of 46 | 2.32 | 3,557 |
-| the same: the route the skill gives | 46 of 46 | 1.30 | 1,524 |
+| names the technique or folder: `payloads_get` by name | 46 of 46 | 1.61 | 2,542 |
+| the same: `payloads_search` with the name | 44 of 46 | 1.57 | 2,102 |
+| described in the agent's words: `payloads_search` as typed | 43 of 46 | 1.19 | 1,437 |
+| the same: the map with a telling word | 37 of 46 | 2.32 | 3,559 |
+| the same: the route the skill gives | 46 of 46 | 1.30 | 1,507 |
 
 **Returns** (structured): `results[]` with `kind`, `source`, `path`, `name`, `bytes`, `line` (an exact search), `snippet`, `url`.
 

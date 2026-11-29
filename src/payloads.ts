@@ -138,6 +138,31 @@ const ANTIVIRUS_TEST = "EICAR-STANDARD-ANTIVIRUS-TEST-FILE";
 export const isAntivirusTest = (text: string): boolean => text.includes(ANTIVIRUS_TEST);
 
 /**
+ * Endings of programs that run on a server as they are: a shell, a page of
+ * server-side code. Such a file is listed with its link and never held:
+ * antivirus software flags its text wherever that lands in a file, and an
+ * agent host that logs a tool's answer is one of them.
+ */
+const PROGRAM_ENDINGS = new Set(
+  (
+    "php php3 php4 php5 php6 php7 php8 pht phtml phar phpt " +
+    "asp aspx asa asmx ashx axd jsp jspx jspf jsw jsv cfm cfml shtml shtm stm"
+  ).split(" "),
+);
+
+/**
+ * Whether a file is a program that runs on a server as it is: by its ending,
+ * or because it is named as a shell. A shell is disguised as an image or a
+ * certificate to pass an upload filter, and keeps the word in its name.
+ *
+ * By name, not by what a file holds: the bypass files an agent wants as
+ * text (`.htaccess`, `web.config`) and lists of payloads wrapped in PHP
+ * hold server-side tags too.
+ */
+export const isServerProgram = (path: string): boolean =>
+  PROGRAM_ENDINGS.has(extensionOf(path)) || /shell/i.test(path.split("/").pop() ?? path);
+
+/**
  * What a page is about, for a listing: the first sentence of its first
  * paragraph of prose, without markup, cut at `max` characters. Empty when the
  * page opens with anything else (a list, a table, an image, a heading alone).
