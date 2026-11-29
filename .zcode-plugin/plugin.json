@@ -1,6 +1,6 @@
 {
   "name": "hacktricks",
-  "version": "0.3.10",
+  "version": "0.4.0",
   "description": "Offline full-text search and section-level retrieval over the HackTricks offensive-security wiki and HackTricks Cloud (AWS, GCP, Azure, Kubernetes, CI/CD), plus a cloud permissions check and lookups over Payloads All The Things and SecLists. Synced every 3 days.",
   "author": {
     "name": "zebbern"
