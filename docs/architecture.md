@@ -10,7 +10,7 @@ HackTricks-wiki/hacktricks (master)        HackTricks-wiki/hacktricks-cloud (mas
         |  tarball per commit SHA (no clone)       |
         v                                          v
 scripts/sync.ts
-  1. git ls-remote -> one SHA per book
+  1. git ls-remote -> one SHA per book and per payload collection
   2. skip if data/meta.json already matches those SHAs and the index layout
   3. download + extract each tarball
   4. parse each src/SUMMARY.md -> toc.json + page metadata
@@ -19,7 +19,8 @@ scripts/sync.ts
      part of a code block
   6. build one SQLite FTS5 index, each page tagged with its book (src/db.ts)
   7. read the Cloud book's permission lists and escalation catalog into tables (src/permissions.ts)
-  8. write data/{hacktricks.db, toc.json, meta.json, upstream.json}
+  8. index the payload collections into tables of their own (scripts/sync-payloads.ts)
+  9. write data/{hacktricks.db, toc.json, meta.json, upstream.json}
         |
         v
 dist/main.js (the executable, package.json "bin")
@@ -29,7 +30,7 @@ dist/server.js (MCP stdio server)
   swaps in a newer index from the releases in the background (src/refresh.ts)
 ```
 
-The books are listed in `src/books.ts`: id, title, GitHub repository and public site. The indexer, the server and the refresh all read that table, so adding a book is one entry.
+The books are listed in `src/books.ts`: id, title, GitHub repository and public site. The indexer, the server and the refresh all read that table, so adding a book is one entry. The payload collections are listed the same way in `src/payloads.ts`.
 
 `dist/main.js` imports nothing that needs `node:sqlite`, so that on a Node.js older than 22.13 it can say what to do instead of failing on the missing module. `scripts/smoke.ts` starts the executable; the other tests start `dist/server.js` directly.
 
@@ -37,14 +38,14 @@ The books are listed in `src/books.ts`: id, title, GitHub repository and public 
 
 | File | Content | Source of truth |
 |---|---|---|
-| `data/hacktricks.db` | SQLite DB: one `pages` table and its `pages_fts` FTS5 table for all books, and the permission tables | rebuilt by `npm run sync` |
+| `data/hacktricks.db` | SQLite DB: one `pages` table and its `pages_fts` FTS5 table for all books, the permission tables, and the tables of the payload collections | rebuilt by `npm run sync` |
 | `data/toc.json` | Each book's table of contents tree, keyed by book id | parsed from each upstream `SUMMARY.md` |
-| `data/meta.json` | `schema`, `books` (upstream SHA per book), `syncedAt`, `pageCount`, `dbBytes` | written by sync |
-| `data/upstream.json` | `schema` and `books` alone, so that a local sync leaves it unchanged | written by sync; the one file of `data/` that is tracked |
+| `data/meta.json` | `schema`, `books` and `payloads` (upstream SHA per source), `syncedAt`, `pageCount`, `payloadPages`, `payloadFiles`, `dbBytes` | written by sync |
+| `data/upstream.json` | `schema`, `books` and `payloads` alone, so that a local sync leaves it unchanged | written by sync; the one file of `data/` that is tracked |
 
-`meta.json` has three readers. The sync script compares `books` with upstream to know whether to rebuild, and rebuilds regardless when `schema` differs from `INDEX_SCHEMA` in `src/db.ts`. The server puts `pageCount` and `syncedAt` into its instructions and into the first line of `hacktricks_get_toc`. The runtime refresh reads `schema` and `syncedAt` from a release's copy to decide whether it can use that index and whether it is newer. `upstream.json` is what the sync workflow compares before and after a rebuild to tell whether the index changed.
+`meta.json` has three readers. The sync script compares `books` and `payloads` with upstream to know whether to rebuild, and rebuilds regardless when `schema` differs from `INDEX_SCHEMA` in `src/db.ts`. The server puts `pageCount` and `syncedAt` into its instructions and into the first line of `hacktricks_get_toc`. The runtime refresh reads `schema` and `syncedAt` from a release's copy to decide whether it can use that index and whether it is newer, and checks the page, payload page and file counts of what it downloaded. `upstream.json` is what the sync workflow compares before and after a rebuild to tell whether the index changed.
 
-Bump `INDEX_SCHEMA` whenever a rebuild must reach every index although upstream has not moved: a layout change, or a change in how pages become rows (`src/db.ts`, `src/toc.ts`, `src/markdown.ts`, `src/permissions.ts`).
+Bump `INDEX_SCHEMA` whenever a rebuild must reach every index although upstream has not moved: a layout change, or a change in how pages or files become rows (`src/db.ts`, `src/toc.ts`, `src/markdown.ts`, `src/permissions.ts`, `src/payloads.ts`).
 
 The `wiki` column follows the public site: a page is its path with `.md` replaced by `.html`, except a `README.md`, which is the index of its folder (`.../aws-iam-privesc/`), because `README.html` is the site's not-found page. Pages the table of contents does not list (`LICENSE.md`, the training banner) have none.
 
@@ -66,6 +67,60 @@ At index time `scripts/sync.ts` skips:
 - pages titled `(former URL)` that are under 2,000 characters. Upstream keeps them so that old links still work; they only say where a section moved to, carry the title of the page they point to and outranked that page in search.
 
 The Cloud book also keeps structured data that is not markdown: its permission lists and escalation catalog, read into tables of their own ([Permission data](#permission-data)).
+
+## Payload collections
+
+Two collections sit beside the books, in tables of their own, and reach a caller only through the three `payloads_*` tools ([tools.md](tools.md#the-payload-tools)): never through a HackTricks search, a page or the table of contents.
+
+| Collection | What the index holds | At the commit of 2026-11-29 |
+|---|---|---|
+| [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (MIT) | Everything: its pages, and every file, a text file with its content as written | 63 topics, 105 pages, 294 files |
+| [SecLists](https://github.com/danielmiessler/SecLists) (MIT) | Its file listing, with the README of each folder; every other file by path and size, to download | 146 folders, 6,183 files |
+
+**What a file is** is decided by what it holds, not by its name: about 20 files of Payloads All The Things are named like images and hold a line of code. A file that is valid UTF-8 without a NUL byte is `text` when it is at most 64 KB, and comes back as written. A larger text file is a `wordlist`: size, line count, first lines and the link to download it. Everything else is a `download`: size and link. A file that the index only lists, as all of SecLists, is a `wordlist` when its ending says list, else a `download`.
+
+**How they are read** (`scripts/sync-payloads.ts`):
+
+- Payloads All The Things comes as one tarball that is read straight into memory, never written to disk. Antivirus software removes its webshells from a folder within seconds, and a build that depended on winning that race lost it.
+- SecLists is nearly two gigabytes, so only its file listing is fetched (one call to GitHub's API, which allows 60 requests an hour without a token) and the README of each folder.
+- Pages are cleaned and guarded as the books' pages are. Left out: the repository's own scaffolding (dot-folders, folders starting with an underscore, files at the root that are not pages), the pages of *Methodology and Resources*, which only say that their content moved to InternalAllTheThings, and the content of any file holding the antivirus industry's test string. That file exists to set off every scanner, and inside the index it would be a detection inside the npm package.
+- Antivirus software still flags about 30 of the text files that are held when their text is in an ordinary file it scans, among them most of the shells. The index file itself is not flagged (checked with Windows Defender's report-only scan). An agent host that writes a tool's answer into a log on disk can have that log flagged, which is why the webshells of SecLists are listed with a link and not held, and why the skill tells agents to say so when they hand such a file over.
+
+The folders are the topics an agent can ask for by name: the top-level folders of Payloads All The Things and every folder of SecLists, each with the first sentence of its README. A page carries what its first paragraph of prose says, for the listings.
+
+The tables:
+
+```sql
+CREATE TABLE payload_topics (       -- a folder an agent can ask for by name
+  source_id TEXT NOT NULL,          -- payloads or seclists (src/payloads.ts)
+  topic TEXT NOT NULL,              -- the folder's path
+  name TEXT NOT NULL,               -- its last folder name
+  description TEXT NOT NULL,
+  pages INTEGER NOT NULL, files INTEGER NOT NULL, bytes INTEGER NOT NULL,
+  PRIMARY KEY (source_id, topic)
+);
+CREATE TABLE payload_pages (        -- a markdown file, cleaned like a book's page
+  page_id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL, path TEXT NOT NULL,
+  title TEXT NOT NULL, topic TEXT NOT NULL,   -- topic: the folder the page lies in
+  summary TEXT NOT NULL, outline TEXT NOT NULL, content TEXT NOT NULL, url TEXT NOT NULL,
+  UNIQUE (source_id, path)
+);
+CREATE TABLE payload_files (
+  file_id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL, path TEXT NOT NULL,
+  folder TEXT NOT NULL, name TEXT NOT NULL, ext TEXT NOT NULL,
+  kind TEXT NOT NULL,               -- text, wordlist or download
+  bytes INTEGER NOT NULL, lines INTEGER,
+  described_by TEXT NOT NULL,       -- README of the file's folder or of the nearest one above
+  content TEXT,                     -- a text file as written; NULL for the rest
+  preview TEXT NOT NULL,            -- first lines of a wordlist the index read
+  url TEXT NOT NULL, raw_url TEXT NOT NULL,
+  UNIQUE (source_id, path)
+);
+```
+
+`payload_pages_fts` (title, path, topic, content) and `payload_files_fts` (name, path, folder, content) are external-content FTS5 tables kept in sync by triggers, with the same tokenizer as `pages_fts`.
 
 ## Markdown cleaning
 
@@ -158,8 +213,8 @@ The catalog does not describe everything the book does (`Microsoft.Authorization
 `.github/workflows/sync.yml` runs at `17 4 */3 * *` (every 3rd day) and on manual dispatch:
 
 1. `npm run sync` rebuilds the index. Locally the script skips when the index is already built for the same upstream commits; the workflow starts without one.
-2. The three quality gates run (see below).
-3. When the layout number or an upstream commit in `data/upstream.json` differs from the one on record, it commits `data/upstream.json` with both upstream SHAs in the message and tags `index-YYYY.MM.DD-<sha>-<sha>`.
+2. The four quality gates run (see below).
+3. When the layout number or an upstream commit in `data/upstream.json` differs from the one on record, it commits `data/upstream.json` with the four upstream SHAs in the message and tags `index-YYYY.MM.DD-<sha>-<sha>-<sha>-<sha>`, one per book and per payload collection. A tag of the books' commits alone would already exist when only a payload collection moved.
 4. On a change, it bumps the patch version (`npm version patch`, which also stamps the manifests and tags `vX.Y.Z`), pushes it and dispatches `release.yml` on that tag.
 
 The index itself is not kept in git: every install path resolves to the npm package or to a release asset. Only `upstream.json` is, as the record of what was released, and it carries no time, so a local sync leaves it as it is. The dispatch in step 4 is explicit because a tag pushed with `GITHUB_TOKEN` does not fire the `push` trigger in `release.yml`; `workflow_dispatch` always does. When nothing changed, the run commits and releases nothing.
@@ -170,7 +225,7 @@ A release only reaches a user who installs it. Pinned versions, plugin installs 
 
 1. **Startup.** The server opens the bundled index, or a newer one that an earlier run left in the cache. On Windows the bundled index is first copied into the cache and opened there: Windows does not let an open file be replaced, so a server holding the package's own `hacktricks.db` kept npx from updating the package (`npm error code EBUSY`) for as long as it ran. The copy has the name a download of the same index would have, so one stands for both. Tool calls answer from the first moment, online or not.
 2. **Check.** In the background it fetches `meta.json` from the project's latest GitHub release (`releases/latest/download/`, which redirects to the asset). If that index has the same `schema` and a later `syncedAt`, it downloads `meta.json`, `toc.json` and `hacktricks.db` into a staging folder in the cache.
-3. **Validate.** The download must have the advertised size and page count, the expected columns and a table of contents.
+3. **Validate.** The download must have the advertised size, page count and, when it names them, payload page and file count, the expected columns and a table of contents.
 4. **Swap.** Only then does the folder get its final name (`index-<schema>-<sync time as digits>`) and the index replace the one in use, between two tool calls. Indexes older than the one in use are removed, here and whenever a server starts.
 5. **Repeat.** The same check runs every 6 hours.
 
@@ -185,7 +240,7 @@ Tool calls never wait on the network, and every failure leaves the current index
 | Download cut short or not the advertised database | Rejected by validation; staging folder removed |
 | Process dies during a download or a copy | Its staging folder is removed by the next one that finds it over an hour old |
 
-The cache is `%LOCALAPPDATA%\hacktricks-mcp\cache` on Windows, `~/Library/Caches/hacktricks-mcp` on macOS and `$XDG_CACHE_HOME/hacktricks-mcp` (else `~/.cache/hacktricks-mcp`) elsewhere. A download is about 64 MB and happens at most once per release, because later sessions find it in the cache. On Windows the cache also holds the copy of the bundled index, one more folder of about 64 MB.
+The cache is `%LOCALAPPDATA%\hacktricks-mcp\cache` on Windows, `~/Library/Caches/hacktricks-mcp` on macOS and `$XDG_CACHE_HOME/hacktricks-mcp` (else `~/.cache/hacktricks-mcp`) elsewhere. A download is about 71 MB and happens at most once per release, because later sessions find it in the cache. On Windows the cache also holds the copy of the bundled index, one more folder of about 71 MB.
 
 | Variable | Effect |
 |---|---|
@@ -202,13 +257,14 @@ Node's built-in `fetch` does not read `HTTP_PROXY` on its own. Behind such a pro
 
 ## Quality gates
 
-Three evals run in CI, in the sync workflow and in the release workflow, and all block. What each proves, and where its threshold lies, is in [development.md](development.md#evaluating-quality):
+Four evals run in CI, in the sync workflow and in the release workflow, and all block. What each proves, and where its threshold lies, is in [development.md](development.md#evaluating-quality):
 
 - `scripts/eval.ts`: keyword queries find their expected page.
 - `scripts/eval-workflow.ts`: the route the skill gives finds the page of a scenario question, asked two ways.
 - `scripts/eval-permissions.ts`: the permissions check is faithful to the catalog and to hand-checked cases.
+- `scripts/eval-payloads.ts`: the route the skill gives reaches the file or page of a payload need, asked two ways.
 
-`npm run smoke` adds two end-to-end tests over stdio against the built server: `scripts/smoke.ts` calls the four tools, and `scripts/smoke-edge.ts` sends the inputs from outside the happy path ([development.md](development.md#edge-cases)).
+`npm run smoke` adds three end-to-end tests over stdio against the built server: `scripts/smoke.ts` calls the four HackTricks tools, `scripts/smoke-edge.ts` sends the inputs from outside the happy path ([development.md](development.md#edge-cases)), and `scripts/smoke-payloads.ts` exercises the three payload tools and reads a sample of everything they hold back through them. `npm run verify:payloads` reads all of it back: every page, file and topic, compared with the index.
 
 ## Design choices and why
 
@@ -217,6 +273,9 @@ Three evals run in CI, in the sync workflow and in the release workflow, and all
 - **FTS5 over ripgrep**: ranked relevance (BM25 plus name credit) instead of raw match lines, and no external binary to install.
 - **One index for both books**: most questions do not say which book answers them (`privilege escalation`, `docker`), so one search must cover both. The `book` column lets a caller narrow.
 - **A dedicated check for cloud permissions over search**: the rating of each permission and the techniques they enable are in structured files that the wiki pages only embed.
+- **The payload collections beside the books, with tools of their own**: a caller who asks for a HackTricks page gets HackTricks pages. A technique or folder an agent can name is a lookup (`payloads_get`), which reached the target for 46 of 46 needs against 44 for a search with the same name; a need it cannot name is a search. No tool takes a question: the store answers what it is asked for by name, path or term, and the agent decides what to ask for.
+- **SecLists listed and not held**: its files are lists to hand to a tool, made to be downloaded, and its webshells are what antivirus software removes. Listing it with path, size and link takes one API call instead of a download of nearly two gigabytes.
+- **Payloads All The Things read into memory, not extracted**: antivirus software removed about twenty of its files from the temp folder, the webshells, as soon as another program touched them.
 - **Tarball over git clone in sync**: two HTTP requests, no history, no auth.
 - **A section by its exact name first**: taking the first heading that contained the name read another heading for 1,854 of 34,585 headings asked for by their own text. 470 share a name with an earlier heading; the answer says so.
 - **The index not in git**: it served local development only and cost 23 MB of history per sync and a 23 MB download for a plugin install. `npm run sync` builds it after a clone.

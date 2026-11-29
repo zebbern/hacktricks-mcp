@@ -2,14 +2,16 @@
   "$schema": "https://catalog.msh.team/misc/kimi.plugin.schema.json",
   "name": "hacktricks",
   "version": "0.1.0",
-  "description": "Search and read HackTricks and HackTricks Cloud offline, with a cloud permissions check: pentesting, privilege escalation, web exploitation, Active Directory, AWS, GCP, Azure, Kubernetes and CI/CD, synced every 3 days.",
+  "description": "Search and read HackTricks and HackTricks Cloud offline, with a cloud permissions check and lookups over Payloads All The Things and SecLists: pentesting, privilege escalation, web exploitation, Active Directory, AWS, GCP, Azure, Kubernetes and CI/CD, synced every 3 days.",
   "keywords": [
     "hacktricks",
     "pentesting",
     "security",
     "red-team",
     "mcp",
-    "privilege-escalation"
+    "privilege-escalation",
+    "payloads",
+    "wordlists"
   ],
   "author": "zebbern",
   "license": "MIT",
@@ -17,7 +19,7 @@
   "interface": {
     "displayName": "HackTricks",
     "shortDescription": "Offline HackTricks and Cloud lookup in Kimi",
-    "longDescription": "Search and read HackTricks and HackTricks Cloud offline, with a cloud permissions check: pentesting, privilege escalation, web exploitation, Active Directory, AWS, GCP, Azure, Kubernetes and CI/CD, synced every 3 days.",
+    "longDescription": "Search and read HackTricks and HackTricks Cloud offline, with a cloud permissions check and lookups over Payloads All The Things and SecLists: pentesting, privilege escalation, web exploitation, Active Directory, AWS, GCP, Azure, Kubernetes and CI/CD, synced every 3 days.",
     "developerName": "zebbern",
     "websiteURL": "https://github.com/zebbern/hacktricks-mcp",
     "iconUrl": "https://raw.githubusercontent.com/zebbern/hacktricks-mcp/main/.claude-plugin/icon.png",
@@ -27,12 +29,13 @@
     "tryPrompts": [
       "Search HackTricks for kerberoast and show me the attack commands",
       "How do I escalate privileges from the lxd group?",
-      "Show me SSRF exploitation techniques from HackTricks"
+      "Show me SSRF exploitation techniques from HackTricks",
+      "Give me the payload files for SQL Injection"
     ],
     "skillOverrides": {
       "hacktricks": {
         "displayName": "HackTricks",
-        "description": "Search HackTricks and check cloud permissions"
+        "description": "Search HackTricks, check cloud permissions and look up payloads"
       }
     },
     "hostKind": "local",
@@ -44,7 +47,7 @@
     "mcpOverrides": {
       "hacktricks": {
         "displayName": "HackTricks",
-        "description": "Search HackTricks and check cloud permissions"
+        "description": "Search HackTricks, check cloud permissions and look up payloads"
       }
     }
   },

@@ -2,7 +2,9 @@
 
 MCP server that gives AI agents fast, offline full-text search and section-level retrieval over two HackTricks books: the [HackTricks](https://github.com/HackTricks-wiki/hacktricks) offensive-security wiki (network services, web, Linux, Windows and macOS hardening, Active Directory, mobile, reverse engineering, forensics, Wi-Fi) and [HackTricks Cloud](https://github.com/HackTricks-wiki/hacktricks-cloud) (AWS, GCP, Azure, Kubernetes, CI/CD). It also checks cloud permissions against HackTricks Cloud's rated lists and escalation catalog: how dangerous a permission is, what it lets a principal escalate to, and where to read about it.
 
-Unlike grep-based alternatives, this server ships with a **pre-built SQLite FTS5 search index** (about 2,950 pages) inside the package. No install-time clone, no ripgrep dependency, and no network access at any query. A GitHub Action re-syncs the index with upstream **every 3 days** and publishes a patch release to npm, so an unpinned install picks up each new index on its next launch. A running server also checks for a newer index in the background and switches to it when there is one, falling back to the bundled index whenever that fails (offline included).
+Beside the books it holds two payload collections, with lookup tools of their own: [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (a topic per attack type, with its payload lists, bypass files and polyglots as ready-made files) and [SecLists](https://github.com/danielmiessler/SecLists) (wordlists by use, with sizes and download links). An agent that knows the technique's name asks for it by name and gets the topic's files in one call; nothing of the payload collections mixes into the HackTricks results.
+
+Unlike grep-based alternatives, this server ships with a **pre-built SQLite FTS5 search index** (about 2,950 pages, plus the payload collections) inside the package. No install-time clone, no ripgrep dependency, and no network access at any query. A GitHub Action re-syncs the index with upstream **every 3 days** and publishes a patch release to npm, so an unpinned install picks up each new index on its next launch. A running server also checks for a newer index in the background and switches to it when there is one, falling back to the bundled index whenever that fails (offline included).
 
 ## What a read costs
 
@@ -16,6 +18,8 @@ Pages are long, so the tools return the part that answers. Tokens are as the `o2
 | A whole page | about 1,950 | about 8,400 |
 
 A page is about six times that section. `npm run cost` prints the character counts for the current index; how these are measured is in [docs/development.md](docs/development.md#what-a-read-costs).
+
+The payload tools answer smaller: a topic by name is about 900 characters, a search of five hits about 900, and the map of both collections about 16,000. Measured on 46 needs, a lookup by the technique's name reached the file every time.
 
 ## Quick start
 
@@ -75,6 +79,9 @@ Then ask things like:
 - *"What can I do with access to a Jenkins script console?"*
 - *"List every HackTricks page about AWS IAM"*
 - *"Is `iam:CreatePolicyVersion` dangerous? What can I do with `iam:PassRole` and `lambda:CreateFunction`?"*
+- *"Give me the payload files for SQL Injection, then the authentication bypass list"*
+- *"Which SecLists wordlist has the most common passwords? Give me its link"*
+- *"I need a file to upload that gets past a filter blocking php"*
 
 ## If the server does not start
 
@@ -93,6 +100,9 @@ The host's log shows why. Each of these has a one-line fix:
 | `hacktricks_get_page` | Read a page's section list with sizes, a single section, the whole page, or just its code blocks; the first lines carry the link to cite |
 | `hacktricks_get_toc` | A compact map of both books (categories and chapters with page counts), or the pages under the entries matching a filter |
 | `hacktricks_cloud_permissions` | Rate cloud permissions (AWS, GCP, Azure, Kubernetes) against HackTricks Cloud and list the escalation techniques they enable, with the page section that explains each |
+| `payloads_topics` | The map of Payloads All The Things and SecLists: topics and folders with what each holds, or only those matching a filter word |
+| `payloads_get` | Read a payload topic by name, a folder, a page, a file by path or link; a text file comes back as written, a wordlist or webshell with its download link |
+| `payloads_search` | Search the payload collections for terms, or for text exactly as typed with its lines; filter by file ending or collection |
 
 All tools are strictly read-only. Full reference: [docs/tools.md](docs/tools.md).
 
@@ -109,7 +119,7 @@ An empty or blank variable counts as unset. How the refresh works and how it fai
 
 ## Documentation
 
-- [docs/tools.md](docs/tools.md): the four tools, their parameters, ranking and limits
+- [docs/tools.md](docs/tools.md): the seven tools, their parameters, ranking and limits
 - [docs/architecture.md](docs/architecture.md): how the index, the 3-day sync and the background refresh work
 - [docs/development.md](docs/development.md): local setup, tests, releasing
 - [docs/agents.md](docs/agents.md): agent skill, MCP registry and plugin packaging
@@ -118,5 +128,6 @@ An empty or blank variable counts as unset. How the refresh works and how it fai
 
 - The server executes nothing from the wiki. It answers from a local index that it opens read-only, and every query is a parameterized SQL statement.
 - HackTricks content is offensive-security reference material. Use it only on systems you are authorized to test.
-- HackTricks and HackTricks Cloud belong to Carlos Polop and contributors. This repository holds derived index data and its own server code (MIT).
+- The payload files are the same material in its rawest form. Antivirus software flags many of them, the webshells above all, when they are written to disk: save or download them into a folder it leaves alone. The index itself is not flagged, and the antivirus industry's test file is listed with its link and never held.
+- HackTricks and HackTricks Cloud belong to Carlos Polop and contributors; Payloads All The Things to Swissky and contributors (MIT); SecLists to Daniel Miessler and contributors (MIT). This repository holds derived index data and its own server code (MIT).
 - Built on the [Model Context Protocol TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk).

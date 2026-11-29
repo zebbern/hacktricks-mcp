@@ -4,11 +4,12 @@ How hacktricks-mcp shows up inside agent hosts: the skill, the researcher subage
 
 ## The skill
 
-The tools tell an agent what it can call; `skills/hacktricks/SKILL.md` tells it how to use them well. It is written in the [Agent Skills](https://agentskills.io) format, which also lets the [skills CLI](https://github.com/vercel-labs/skills) install it on its own: the CLI reads `skills/*/SKILL.md` at the repository root and copies what it finds, so that folder stays where it is. It adds the skill alone, not the server or the researcher; the README has the command. When tool behaviour changes in `src/server.ts`, the skill changes with it; [tools.md](tools.md) describes the API.
+The tools tell an agent what it can call; `skills/hacktricks/SKILL.md` tells it how to use them well. It is written in the [Agent Skills](https://agentskills.io) format, which also lets the [skills CLI](https://github.com/vercel-labs/skills) install it on its own: the CLI reads `skills/*/SKILL.md` at the repository root and copies what it finds, so that folder stays where it is. It adds the skill alone, not the server or the researcher; the README has the command. When tool behaviour changes in `src/server.ts` or `src/payloads-tools.ts`, the skill changes with it; [tools.md](tools.md) describes the API.
 
-Every rule in it rests on a measurement. The scripted one is `npm run eval:workflow` ([development.md](development.md#evaluating-quality)). Live runs put subagents on the real server, one run per question, and are directional only.
+Every rule in it rests on a measurement. The scripted ones are `npm run eval:workflow` and `npm run eval:payloads` ([development.md](development.md#evaluating-quality)). Live runs put subagents on the real server, one run per question, and are directional only.
 
 - **Name the technique first.** A question that only describes a situation finds its page with one search for 51 of 89 questions; the same need with the technique named finds it for 85. Naming first and falling back to the question as typed reaches 87 of 89 in 1.04 calls; typing first costs 1.43.
+- **A payload technique you can name is a lookup.** `payloads_get` with the name reached the file for 46 of 46 needs, a search with the same name for 44. A need the agent cannot name is a search: as typed it reached 43 of 46, and the route the skill gives (search, then name it and get it, then the map) 46 of 46. The map alone reached 37 at more than twice the reading, so the skill says to read it once at most.
 - **Send permission questions to `hacktricks_cloud_permissions`.** A search finds the page for all six permission questions too, and reads less (2,164 characters a question against the check's 5,038), but only the check gives the rating of each permission, the techniques they enable and the section that explains each. Live, agents call the check however the step is worded.
 - **Read the smallest part that answers.** Agents read whole pages of 9,000 to 23,000 characters just to find the headings. The outline costs about 800, so the skill says to read a page whole under about 8,000 characters and the outline first above that.
 - **Delegate broad research.** Tool results stay in the main conversation until it ends. A researcher subagent reads in its own context and returns 2,000 to 8,000 characters of report after reading 11,000 to 144,000; with the skill it made fewer calls in every comparison. Delegation takes minutes and 100,000 to 850,000 tokens in the subagent, so it is for questions that need several pages.
@@ -17,7 +18,7 @@ Every rule in it rests on a measurement. The scripted one is `npm run eval:workf
 
 ## The researcher subagent
 
-`agents/hacktricks-researcher.md` is the only hand-edited researcher. Claude Code and ZCode read it from the plugin root. It carries the lookup route in its own prompt and never loads the skill, which Kimi and Codex cannot preload, and its tools are the four HackTricks MCP tools and nothing else.
+`agents/hacktricks-researcher.md` is the only hand-edited researcher. Claude Code and ZCode read it from the plugin root. It carries the lookup route in its own prompt and never loads the skill, which Kimi and Codex cannot preload, and its tools are the four HackTricks tools and the three payload tools and nothing else.
 
 `scripts/sync-agents.mjs` generates the other two formats from it with the same description and prompt; `--check` (run by CI and the `npm version` hook) fails on drift:
 

@@ -1,6 +1,6 @@
 # Tool reference
 
-Parameters, limits and rules of the four tools. All are read-only and answer from a local index; the only network use is a background check for a newer index ([architecture.md](architecture.md#runtime-index-refresh)), which never delays a call.
+Parameters, limits and rules of the seven tools: four over the two HackTricks books and three over the payload collections beside them. All are read-only and answer from a local index; the only network use is a background check for a newer index ([architecture.md](architecture.md#runtime-index-refresh)), which never delays a call.
 
 Every page names its book in `book`: `hacktricks` (the [HackTricks](https://hacktricks.wiki) book, about 1,150 pages) or `hacktricks-cloud` ([HackTricks Cloud](https://cloud.hacktricks.wiki), about 1,800 pages), which also supplies the permission data behind the fourth tool.
 
@@ -107,6 +107,75 @@ For Kubernetes, write one grant per entry as `verb resource[.group][/subresource
 
 A call returns about 1,000 to 3,000 characters when a few techniques apply and about 19,000 for a permission such as `iam:PassRole` that enables dozens. The size follows `limit`: `*` returns 26,653 characters with the default 20 techniques and about 100,000 with 100.
 
+## The payload tools
+
+Three tools answer lookups in two collections that sit beside the books and never mix into their answers ([architecture.md](architecture.md#payload-collections)): [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (63 topics: 105 pages and 294 files, every text file held as written) and [SecLists](https://github.com/danielmiessler/SecLists) (146 folders, 6,183 wordlists and webshells, listed with size and download link). Both take a name, a path, a link or a term, never a question: the agent decides what it needs, and the skill says which call to make.
+
+### payloads_topics
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `filter` | string | none | A word that a topic's or folder's name, description or the names of its files must contain, case-insensitive. Omit for the whole map. At most 200 characters. |
+| `source` | string | both | `payloads` or `seclists`. |
+
+**Returns** (structured): `sources[]` (`id`, `title`, `revision`, `topics`, `pages`, `files`) and `map`.
+
+- The whole map is about 16,000 characters: each topic of Payloads All The Things with its counts and the first sentence of its README, and the top two levels of SecLists with the number of folders under each. A filter narrows it (`shell`: about 2,100 characters) and names a file when the match came from a file name.
+
+### payloads_get
+
+Reads one thing by name, by path or by link.
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `target` | string | required | A topic by name (`SQL Injection`, `upload`, `ssrf`), a folder (`Passwords/Default-Credentials`), a page or a file path as a listing prints it, or a link to a file of either collection. At most 500 characters. |
+| `source` | string | both | Only needed when both collections have what you pass (`README.md`). |
+| `outlineOnly`, `section`, `codeOnly`, `offset` | | | As in `hacktricks_get_page`. For a page; for a topic they mean its README. |
+
+**What a name resolves to**, in this order: a link to a file of either collection; a path that starts with the collection's own name; the collection's own name, which is its root; a topic whose name is the name or has it as whole words (`upload` for *Upload Insecure Files*, while `sql injection` is not part of *NoSQL Injection*); for a single word of three letters or more, the one topic whose name or description has it as a whole word (`jwt` for *JSON Web Token*); then the path of a page or file, a folder, the ending of a path, and a piece of a path that exactly one thing has.
+
+Anything several things share is not read. The answer names the candidates instead: `xss` names *XSS Injection* and the *Fuzzing/XSS* folder of SecLists, `README.md` lies in both collections, `htaccess` lies in six paths.
+
+**What comes back**
+
+- A topic or folder (median about 900 characters): what it holds, and the sections of its README when that has more than one and is at least 3,000 characters. Pages are listed with their size. Files of Payloads All The Things come by name with their kind; files of SecLists by size, the smallest first, at most 60 directly in the folder. Subfolders come with what they hold.
+- A page: as `hacktricks_get_page` returns it, with the link to the file at the commit the index holds.
+- A text file (217): its content as written, in one block; `content` is the text itself. A long text comes in slices like a page.
+- A wordlist (5 of Payloads All The Things, 6,064 of SecLists): size, line count and first lines where the index read it, and the link to download it.
+- Any other file (191): what it is, its size and the link to download it.
+
+**Returns** (structured): `kind` (`topic`, `page`, `text`, `wordlist`, `download`), `source`, `path`, `name`, `url`, `rawUrl` (a file as plain text), `bytes`, `lines`, `description`, `pages[]`, `files[]`, `subfolders[]`, `readme`, `outline`, `content`, `truncated`, `nextOffset`.
+
+### payloads_search
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `query` | string | required | Terms, or with `match: "exact"` the text as typed. At most 500 characters; the first 32 terms are searched. |
+| `match` | string | `terms` | `terms` ranks pages and files by relevance (about 900 characters for five hits); `exact` finds the text as typed, in the case it is typed, and returns its lines. |
+| `extension` | string | none | Only files with this ending, with or without the dot (`php`, `.htaccess`). |
+| `source` | string | both | `payloads` or `seclists`. |
+| `limit` | integer | 10 | Max results, 1 to 25. |
+
+**Rules**
+
+- Terms are ranked by text relevance (FTS5 BM25; title or file name 10, path 5, folder 10, text 1, porter stemming). Words that say what is wanted and not what it is about (`list`, `payload`, `wordlist`) are left out when other words remain.
+- An exact search covers the text of every page and text file and the path of every file, so a wordlist of SecLists is found by its name. It returns at most three lines per page or file with their line numbers, and says how often the text occurs.
+- A file the index only lists is never searched by its content.
+
+**Measured** on `tests/payloads.json` (46 needs, 31 about Payloads All The Things and 15 about SecLists, each asked two ways; [development.md](development.md#evaluating-quality)). A need is reached when an answer names a file or page that answers it, or names a folder it lies in and the next call into that folder does.
+
+| Need | Reached | Calls | Characters read |
+|---|---|---|---|
+| names the technique or folder: `payloads_get` by name | 46 of 46 | 1.61 | 2,541 |
+| the same: `payloads_search` with the name | 44 of 46 | 1.52 | 2,009 |
+| described in the agent's words: `payloads_search` as typed | 43 of 46 | 1.19 | 1,452 |
+| the same: the map with a telling word | 37 of 46 | 2.32 | 3,557 |
+| the same: the route the skill gives | 46 of 46 | 1.30 | 1,524 |
+
+**Returns** (structured): `results[]` with `kind`, `source`, `path`, `name`, `bytes`, `line` (an exact search), `snippet`, `url`.
+
+On an index built before the payload collections existed, the three tools answer with what to do instead of failing.
+
 ## Input limits
 
 | Field | Limit | Longer input |
@@ -115,10 +184,15 @@ A call returns about 1,000 to 3,000 characters when a few techniques apply and a
 | `hacktricks_search` `category` | 200 characters | Refused by the schema |
 | `hacktricks_cloud_permissions` `permissions`, each | 500 characters | Refused by the schema |
 | `hacktricks_search` `query` | 32 terms searched | Answered; the answer says how many terms were left out |
-| `hacktricks_get_page` `section`, `hacktricks_get_toc` `category` | none | Answered |
+| `payloads_get` `target`, `payloads_search` `query` | 500 characters | Refused by the schema |
+| `payloads_search` `query` | 32 terms searched | Answered; the answer says how many terms were left out |
+| `payloads_topics` `filter` | 200 characters | Refused by the schema |
+| `hacktricks_get_page` `section`, `hacktricks_get_toc` `category`, `payloads_get` `section` | none | Answered |
 
 A path, a category and a permission are short by nature, so a longer one is pasted text. A query may be a pasted page and is searched, not echoed: an answer quotes an input in at most 120 characters and gives its length.
 
 ## Using the tools
 
 `skills/hacktricks/SKILL.md` is the full guidance for agents. In short: a question that names cloud permissions goes to `hacktricks_cloud_permissions`; anything else starts with `hacktricks_search`, naming the technique where it can, and reads the best hit by outline and section rather than whole. For a cloud service, `hacktricks_get_toc` with the service name often is the better first call: it lists the pages of that service across enumeration, privilege escalation, post exploitation and persistence in a few kilobytes.
+
+For a ready-made payload, a bypass file or a wordlist, a technique or folder the agent can name is a lookup (`payloads_get` with the name), and a need it cannot name is a search.

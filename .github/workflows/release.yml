@@ -34,8 +34,12 @@ jobs:
         id: tag
         run: echo "name=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
 
+      # GITHUB_TOKEN lets the sync list the files of SecLists through GitHub's
+      # API without the limit on anonymous requests.
       - name: Refresh index from upstream
         run: npm run sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Verify search quality
         run: npm run eval
@@ -46,11 +50,19 @@ jobs:
       - name: Verify the permissions check
         run: npm run eval:permissions
 
+      - name: Verify the payload lookups
+        run: npm run eval:payloads
+
       - name: Smoke-test MCP server
         run: npm run smoke
 
       - name: Smoke-test background index refresh
         run: npm run smoke:refresh
+
+      # Every page, file and topic of the payload collections, read back
+      # through the tools and compared with the index, before it is published.
+      - name: Read the payload collections back through the tools
+        run: npm run verify:payloads
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -85,7 +97,7 @@ jobs:
 
       # Housekeeping, after everything that must succeed: running servers only
       # ever download the latest release (src/refresh.ts), so older releases
-      # keep their notes and tag but not their 64 MB of index files. A failed
+      # keep their notes and tag but not their 70 MB of index files. A failed
       # removal must not fail the release.
       - name: Remove index files from older releases
         continue-on-error: true

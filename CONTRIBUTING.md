@@ -26,13 +26,13 @@ Index-only releases use the same command: `sync.yml` runs it whenever the index 
 
 ### 3. The index is generated
 
-`data/` is produced by `npm run sync` from the upstream HackTricks and HackTricks Cloud repositories. Only `data/upstream.json` is tracked, as the record of which upstream commits and index layout the last release holds; it carries no time, so a local sync leaves it unchanged. Run `npm run sync` once after cloning to build the index (it needs the network), and again when upstream has moved. Do not hand-edit anything in `data/`.
+`data/` is produced by `npm run sync` from the upstream HackTricks and HackTricks Cloud repositories and from the two payload collections, Payloads All The Things and SecLists ([docs/architecture.md](docs/architecture.md#payload-collections)). Only `data/upstream.json` is tracked, as the record of which upstream commits and index layout the last release holds; it carries no time, so a local sync leaves it unchanged. Run `npm run sync` once after cloning to build the index (it needs the network), and again when upstream has moved. Do not hand-edit anything in `data/`.
 
 When a change alters what the indexer writes, bump `INDEX_SCHEMA` in `src/db.ts` ([docs/architecture.md](docs/architecture.md#data-files)).
 
 ### 4. Quality is gated
 
-Any change to `src/db.ts` (ranking, aliases), `src/markdown.ts` (cleaning), `src/permissions.ts`, `src/kubernetes-rbac.ts` or `src/permission-check.ts` (the permissions check) must keep all three gates green: `npm run eval`, `npm run eval:workflow` and `npm run eval:permissions` ([what each proves](docs/development.md#evaluating-quality)). If a legitimate change breaks a fixture or a scenario, discuss in the PR whether the test or the code is wrong, then update `tests/` deliberately, never to just make CI green. Look a fixture's expected answer up in the book's data rather than copying it from the tool.
+Any change to `src/db.ts` (ranking, aliases), `src/markdown.ts` (cleaning), `src/permissions.ts`, `src/kubernetes-rbac.ts` or `src/permission-check.ts` (the permissions check) must keep all three HackTricks gates green: `npm run eval`, `npm run eval:workflow` and `npm run eval:permissions`; a change to `src/payloads.ts`, `src/payloads-db.ts` or `src/payloads-tools.ts` must keep `npm run eval:payloads` green ([what each proves](docs/development.md#evaluating-quality)). If a legitimate change breaks a fixture or a scenario, discuss in the PR whether the test or the code is wrong, then update `tests/` deliberately, never to just make CI green. Look a fixture's expected answer up in the source rather than copying it from the tool.
 
 Run `npm run eval:workflow` before and after a ranking change and compare. What the skill tells agents about querying rests on that run, so update the skill and the reference numbers in `docs/development.md` when the results move; do not change search guidance on assumption. `docs/development.md` also lists the ideas that were measured and rejected, so check it before trying one of them again.
 
@@ -47,10 +47,10 @@ A document describes the present state, not how it got there: a rule stays with 
 [docs/development.md](docs/development.md) has the setup and every command. In short: `npm run sync` once after cloning, and after a change to `src/` run
 
 ```bash
-npm run build && npm run eval && npm run eval:workflow && npm run eval:permissions && npm run smoke && npm run smoke:refresh
+npm run build && npm run eval && npm run eval:workflow && npm run eval:permissions && npm run eval:payloads && npm run smoke && npm run smoke:refresh
 ```
 
-Add an eval fixture in `tests/queries.json` when you add or change search behavior, and a case in `tests/permissions.json` when you change the permissions check. When you fix an input the server answered wrongly, add a check for it to `scripts/smoke-edge.ts` ([docs/development.md](docs/development.md#edge-cases)). When a change alters what a tool returns, run `npm run cost` and move the numbers in the README with it ([what a read costs](docs/development.md#what-a-read-costs)).
+Add an eval fixture in `tests/queries.json` when you add or change search behavior, a need in `tests/payloads.json` when you change a payload lookup or its ranking, and a case in `tests/permissions.json` when you change the permissions check. When you fix an input the server answered wrongly, add a check for it to `scripts/smoke-edge.ts` or `scripts/smoke-payloads.ts` ([docs/development.md](docs/development.md#edge-cases)). When a change alters what a tool returns, run `npm run cost` and move the numbers in the README with it ([what a read costs](docs/development.md#what-a-read-costs)).
 
 ## Releasing (maintainers)
 
@@ -68,4 +68,4 @@ mcp-publisher validate && mcp-publisher publish
 
 ## Legal note
 
-HackTricks content belongs to HackTricks / Carlos Polop and contributors. This repo contains derived index data plus original MIT-licensed code. Keep the attribution in `LICENSE` intact.
+HackTricks content belongs to HackTricks / Carlos Polop and contributors, Payloads All The Things to Swissky and contributors, and SecLists to Daniel Miessler and contributors; both payload collections are MIT. This repo contains derived index data plus original MIT-licensed code. Keep the attribution in `LICENSE` intact.

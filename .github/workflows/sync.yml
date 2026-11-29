@@ -34,8 +34,12 @@ jobs:
         run: |
           echo "record=$(node -p "JSON.stringify(require('./data/upstream.json'))")" >> "$GITHUB_OUTPUT"
 
+      # GITHUB_TOKEN lets the sync list the files of SecLists through GitHub's
+      # API without the limit on anonymous requests.
       - name: Sync upstream and rebuild index
         run: npm run sync
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
       - name: Verify search quality
         run: npm run eval
@@ -46,6 +50,11 @@ jobs:
       - name: Verify the permissions check
         run: npm run eval:permissions
 
+      - name: Verify the payload lookups
+        run: npm run eval:payloads
+
+      # The record holds the commit of each book and of each payload
+      # collection, so an index is new when any of the four moved.
       - name: Commit updated index
         id: commit
         env:
@@ -56,18 +65,20 @@ jobs:
             echo "Index unchanged, nothing to commit"
             exit 0
           fi
-          BOOKS=$(node -p "Object.entries(require('./data/meta.json').books).map(([book, sha]) => book + '@' + sha.slice(0, 7)).join(' ')")
+          SOURCES=$(node -p "[...Object.entries(require('./data/meta.json').books), ...Object.entries(require('./data/meta.json').payloads)].map(([name, sha]) => name + '@' + sha.slice(0, 7)).join(' ')")
           git config user.name "hacktricks-mcp-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/upstream.json
-          git commit -m "chore: sync index with HackTricks upstream ${BOOKS}"
+          git commit -m "chore: sync index with HackTricks and payload collections upstream ${SOURCES}"
           git push
           echo "changed=true" >> "$GITHUB_OUTPUT"
 
+      # Every upstream commit goes into the tag: a tag of the books' commits
+      # alone would already exist when only a payload collection moved.
       - name: Tag index snapshot
         if: steps.commit.outputs.changed == 'true'
         run: |
-          SHAS=$(node -p "Object.values(require('./data/meta.json').books).map(sha => sha.slice(0, 7)).join('-')")
+          SHAS=$(node -p "[...Object.values(require('./data/meta.json').books), ...Object.values(require('./data/meta.json').payloads)].map(sha => sha.slice(0, 7)).join('-')")
           TAG="index-$(date +%Y.%m.%d)-${SHAS}"
           if git rev-parse "$TAG" >/dev/null 2>&1; then exit 0; fi
           git tag "$TAG"
