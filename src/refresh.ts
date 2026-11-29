@@ -39,14 +39,16 @@ export interface IndexMeta {
   schema: number;
   /** Upstream commit per book id. */
   books: Record<string, string>;
-  /** Upstream commit per payload collection, by the key it has in data/upstream.json (src/payloads.ts). */
+  /** Upstream commit per collection beside the books, by the key it has in data/upstream.json (src/payloads.ts, src/internal.ts). An index of layout 8 calls the two it holds `payloads`. */
+  collections?: Record<string, string>;
   payloads?: Record<string, string>;
   /** When the index was built; orders indexes, newest last. */
   syncedAt: string;
   pageCount: number;
-  /** What the index holds of the payload collections; an index before layout 8 says nothing. */
+  /** What the index holds of the collections beside the books; an index says nothing of what it did not hold. */
   payloadPages?: number;
   payloadFiles?: number;
+  internalPages?: number;
   dbBytes: number;
 }
 
@@ -139,10 +141,14 @@ async function fetchFile(name: string, timeoutMs: number): Promise<Response> {
 function usable(index: Index): boolean {
   try {
     const pages = (index.db.prepare("SELECT count(book) AS n FROM pages").get() as { n: number }).n;
-    if (index.meta.payloadFiles !== undefined) {
-      const files = (index.db.prepare("SELECT count(*) AS n FROM payload_files").get() as { n: number }).n;
-      const payloadPages = (index.db.prepare("SELECT count(*) AS n FROM payload_pages").get() as { n: number }).n;
-      if (files !== index.meta.payloadFiles || payloadPages !== index.meta.payloadPages) return false;
+    // What the metadata says the index holds of each collection beside the books, the database has to hold.
+    for (const [table, counted] of [
+      ["payload_pages", index.meta.payloadPages],
+      ["payload_files", index.meta.payloadFiles],
+      ["internal_pages", index.meta.internalPages],
+    ] as const) {
+      if (counted === undefined) continue;
+      if ((index.db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n !== counted) return false;
     }
     return (
       fs.statSync(path.join(index.dir, "hacktricks.db")).size === index.meta.dbBytes &&

@@ -85,7 +85,7 @@ function cut(n: number, shown: number, what: string, source: PayloadSource): str
 }
 
 /** An answer as a tool returns it: text for the model, and the same facts as structured content. */
-interface Answer {
+export interface Answer {
   text: string;
   structured: Record<string, unknown>;
   /** Set when nothing was read and the text says why. */
@@ -235,7 +235,7 @@ function resolve(db: DatabaseSync, raw: string, sourceId?: string): Resolution {
   };
 }
 
-interface ReadOptions {
+export interface ReadOptions {
   outlineOnly: boolean;
   section?: string;
   codeOnly: boolean;
@@ -243,7 +243,7 @@ interface ReadOptions {
 }
 
 /** A page as asked for: its outline, one section, its code blocks, or the whole of it in slices. */
-function readPage(page: PayloadPageRow, options: ReadOptions): Answer {
+export function readPage(page: PayloadPageRow, options: ReadOptions): Answer {
   const headings = JSON.parse(page.outline) as Heading[];
   const title = withoutFootnotes(page.title);
   const header = `# ${title}\n${page.url}\n\n`;
@@ -454,7 +454,8 @@ const labelOf = (h: { what: "page" | "file"; path: string; kind: "page" | FileKi
 
 export function registerPayloadTools(server: McpServer, active: () => Index): void {
   /** The commit the index holds a collection at, as seven characters. */
-  const revision = (source: PayloadSource): string => (active().meta.payloads?.[source.recordKey] ?? "").slice(0, 7) || "unknown";
+  const commits = active().meta.collections ?? active().meta.payloads;
+  const revision = (source: PayloadSource): string => (commits?.[source.recordKey] ?? "").slice(0, 7) || "unknown";
   const db = (): DatabaseSync | string => {
     const database = active().db;
     return hasPayloads(database) ? database : NO_PAYLOADS;

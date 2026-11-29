@@ -107,6 +107,8 @@ const transport = new StdioClientTransport({
 });
 const client = new Client({ name: "eval-workflow", version: "0.0.1" });
 await client.connect(transport);
+// The tools are listed first, as a host lists them: the client validates a structured answer against its tool's output schema only for tools it has listed.
+await client.listTools();
 
 const search = async (query: string) => {
   const res = (await client.callTool({ name: "hacktricks_search", arguments: { query, limit: K } })) as {

@@ -115,7 +115,8 @@ async function main() {
     const { tools } = await blank.client.listTools();
     const listed = tools.map((t) => t.name).join();
     expect(
-      listed === "hacktricks_search,hacktricks_get_page,hacktricks_get_toc,hacktricks_cloud_permissions,payloads_topics,payloads_get,payloads_search",
+      listed ===
+        "hacktricks_search,hacktricks_get_page,hacktricks_get_toc,hacktricks_cloud_permissions,payloads_topics,payloads_get,payloads_search,internal_get,internal_search",
       "a blank HACKTRICKS_DB or HACKTRICKS_INDEX_URL kept a tool from being listed",
       listed,
     );
@@ -155,6 +156,8 @@ async function main() {
 
   const { transport, client } = await start({});
   await client.connect(transport);
+// The tools are listed first, as a host lists them: the client validates a structured answer against its tool's output schema only for tools it has listed.
+await client.listTools();
   const call = (name: string, args: Record<string, unknown>) => client.callTool({ name, arguments: args }) as Promise<any>;
 
   // A page is read only for a path that names one; anything else says why.
@@ -462,7 +465,7 @@ async function main() {
     expect(slices.length > 1 && !whole.includes("[TRUNCATED"), "the slices do not join into the page", `${slices.length} slices`);
     const lines = whole.split("\n");
     const starts: number[] = [];
-    lines.forEach((line, i) => {
+    lines.forEach((_, i) => {
       starts[i] = i === 0 ? 0 : starts[i - 1] + lines[i - 1].length + 1;
     });
     const blocks = codeBlocks(lines);

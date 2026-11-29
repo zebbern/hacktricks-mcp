@@ -319,7 +319,7 @@ export interface PayloadHit {
   url: string;
 }
 
-const quote = (term: string) => `"${term.replace(/"/g, '""')}"`;
+export const quote = (term: string) => `"${term.replace(/"/g, '""')}"`;
 
 /** The filters a search takes, as SQL over the columns both tables have: a page has the ending md. */
 function searchScope(options: { sourceId?: string; ext?: string }): { sql: string; params: string[] } {
@@ -486,7 +486,7 @@ function hitLine(content: string, start: number, end: number, at: number, length
 }
 
 /** How often `needle` is in `content`, and its first lines. */
-function occurrences(content: string, needle: string): { count: number; lines: ExactLine[] } {
+export function occurrences(content: string, needle: string): { count: number; lines: ExactLine[] } {
   let count = 0;
   let line = 1;
   let countedUntil = 0;

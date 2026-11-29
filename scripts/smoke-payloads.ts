@@ -55,6 +55,8 @@ async function start(env: Record<string, string>) {
   });
   const client = new Client({ name: "smoke-payloads", version: "0.0.1" });
   await client.connect(transport);
+// The tools are listed first, as a host lists them: the client validates a structured answer against its tool's output schema only for tools it has listed.
+await client.listTools();
   return client;
 }
 

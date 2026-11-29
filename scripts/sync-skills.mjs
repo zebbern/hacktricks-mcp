@@ -10,14 +10,20 @@
  * Usage:
  *   node scripts/sync-skills.mjs          # write mirrors
  *   node scripts/sync-skills.mjs --check  # exit 1 if any mirror has drifted (CI guard)
+ *
+ * Both modes first hold the canonical skill to the frontmatter rules of the
+ * Agent Skills specification (agentskills.io/specification).
  */
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parse as parseYaml } from "yaml";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKILL = "hacktricks";
 const SOURCE = path.join(ROOT, "skills", SKILL);
+/** The most characters a skill's description may have. A host loads the description of every installed skill at startup. */
+const DESCRIPTION_MAX = 1024;
 /** Plugin roots that need a generated copy of skills/<name>/. */
 const MIRRORS = ["kimi-plugin"];
 /** Dropped under the frontmatter of each mirrored SKILL.md. */
@@ -25,6 +31,29 @@ const MARKER =
   "<!-- GENERATED COPY of skills/hacktricks/SKILL.md - do not edit directly; run: npm run sync:skills -->";
 
 const check = process.argv.includes("--check");
+
+// The canonical skill's frontmatter: it parses, its name is its folder's, and its description fits the limit.
+const SKILL_FILE = path.join(SOURCE, "SKILL.md");
+const source = fs.readFileSync(SKILL_FILE, "utf8");
+const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(source);
+const faults = [];
+if (!frontmatter) {
+  faults.push("it must open with YAML frontmatter");
+} else {
+  try {
+    const meta = parseYaml(frontmatter[1]);
+    if (!meta || meta.name !== SKILL) faults.push(`its name is ${JSON.stringify(meta?.name)} and its folder is "${SKILL}"`);
+    if (typeof meta?.description !== "string" || meta.description.length === 0) faults.push("it has no description");
+    else if (meta.description.length > DESCRIPTION_MAX) faults.push(`its description is ${meta.description.length} characters, and the Agent Skills specification allows at most ${DESCRIPTION_MAX}`);
+  } catch (err) {
+    // A plain description with a colon and a space in it ("Terraform): to review") does not parse.
+    faults.push(`its frontmatter is not YAML that parses: ${String(err.message).split("\n")[0]}`);
+  }
+}
+if (faults.length > 0) {
+  for (const fault of faults) console.error(`${path.relative(ROOT, SKILL_FILE)}: ${fault}`);
+  process.exit(1);
+}
 
 /** Relative paths of every file under dir, sorted. */
 function listFiles(dir, prefix = "") {

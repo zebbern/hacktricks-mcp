@@ -35,8 +35,19 @@ const HINT_BLOCK = /\{%\s*hint([^%]*)%\}([\s\S]*?)\{%\s*endhint\s*%\}/g;
  * tildes after nothing but whitespace, blockquote markers and, on the first
  * line of a list item, a list marker, which is how a quote or a list item
  * opens one (`> ```bash`, `- ```python`); then whatever follows the fence.
+ * A carriage return may end the line: pages are stored with LF, but a line
+ * that ends in CR is still a fence.
  */
-const FENCE = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/;
+const FENCE = /^([ \t]*)((?:>[ \t]?)*)([ \t]*)((?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)\r?$/;
+
+/**
+ * The text of a markdown page with LF line endings, whatever the file holds.
+ * The indexer reads every page through this. A carriage return makes a line
+ * that would be a code fence no fence at all for the parser below (the end of
+ * the line is not the end of the text), so a page with Windows line endings
+ * lost every code block: most of Internal All The Things is written so.
+ */
+export const normalizeLineEndings = (text: string): string => text.replace(/\r\n?/g, "\n");
 
 /**
  * The fenced code blocks of a page's lines: for each, the line of its

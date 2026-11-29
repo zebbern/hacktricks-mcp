@@ -56,10 +56,17 @@ jobs:
       - name: Verify the payload lookups
         run: npm run eval:payloads
 
+      - name: Verify the internal lookups
+        run: npm run eval:internal
+
       # Every page, file and topic of the payload collections, read back
       # through the tools and compared with the index.
       - name: Read the payload collections back through the tools
         run: npm run verify:payloads
+
+      # Every page of Internal All The Things, read back the same way.
+      - name: Read Internal All The Things back through the tools
+        run: npm run verify:internal
 
       # Not a gate: it prints the sizes the README quotes, so they stay current.
       - name: Print what a read costs

@@ -6,9 +6,9 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 
-/** The commit a repository's master branch is at. */
-export function headSha(repository: string): string {
-  const out = execFileSync("git", ["ls-remote", `https://github.com/${repository}.git`, "refs/heads/master"], {
+/** The commit a repository's branch is at: its master branch, unless another is named. */
+export function headSha(repository: string, branch = "master"): string {
+  const out = execFileSync("git", ["ls-remote", `https://github.com/${repository}.git`, `refs/heads/${branch}`], {
     encoding: "utf8",
   }).trim();
   const sha = out.split(/\s+/)[0];

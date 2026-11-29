@@ -66,7 +66,7 @@ const codex = ({ name, description, body }) => {
 name = ${quoted(name)}
 description = ${quoted(description)}
 developer_instructions = '''
-You inherit the caller's tools. Use only the HackTricks MCP tools (hacktricks_search, hacktricks_get_page, hacktricks_get_toc, hacktricks_cloud_permissions, payloads_topics, payloads_get, payloads_search). Do not edit files.
+You inherit the caller's tools. Use only the HackTricks MCP tools (hacktricks_search, hacktricks_get_page, hacktricks_get_toc, hacktricks_cloud_permissions, payloads_topics, payloads_get, payloads_search, internal_get, internal_search). Do not edit files.
 
 ${body}
 '''

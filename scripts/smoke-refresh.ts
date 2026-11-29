@@ -239,6 +239,8 @@ async function startServer(env: Record<string, string>) {
   transport.stderr?.on("data", (d: Buffer) => stderr.push(d.toString()));
   const client = new Client({ name: "smoke-refresh", version: "0.0.1" });
   await client.connect(transport);
+// The tools are listed first, as a host lists them: the client validates a structured answer against its tool's output schema only for tools it has listed.
+await client.listTools();
   return { client, stderr: () => stderr.join("") };
 }
 

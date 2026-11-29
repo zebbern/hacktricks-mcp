@@ -19,6 +19,7 @@ import { findHeading, sectionText, extractCodeBlocks, withoutFootnotes, plainTex
 import { checkPermissions, type EscalationMatch } from "./permission-check.js";
 import { PROVIDERS, SEVERITIES, type Severity } from "./permissions.js";
 import { registerPayloadTools } from "./payloads-tools.js";
+import { registerInternalTools } from "./internal-tools.js";
 import { endOfSlice, outlineLines, printCodeBlock, shown } from "./reading.js";
 import { refreshInBackground, startupIndex, type Index } from "./refresh.js";
 import type { TocNode } from "./toc.js";
@@ -78,6 +79,8 @@ const server = new McpServer(
       "For ready-made payloads, webshells, bypass files and wordlists (Payloads All The Things and SecLists),",
       "payloads_topics maps what exists, payloads_get reads a topic, a page or a file by name or by path,",
       "and payloads_search finds terms.",
+      "For cheatsheets and playbooks (Internal All The Things: shells, PowerShell, Active Directory, cloud checklists,",
+      "C2 frameworks, evasion), internal_get reads a page by its name and internal_search finds terms.",
       `Index covers ${count(index.meta.pageCount)} pages, synced from upstream at ${index.meta.syncedAt}.`,
     ].join(" "),
   },
@@ -159,11 +162,15 @@ server.registerTool(
       "Full-text search over the HackTricks wiki: both the HackTricks book (pentesting techniques, " +
       "privilege escalation, web vulns, AD attacks, forensics) and the HackTricks Cloud book (AWS, " +
       "Azure, GCP and other providers, Kubernetes, CI/CD). Returns ranked pages " +
-      "with snippets and each page's size. Use technical terms or the question in plain words (e.g. 'kerberoast' or " +
-      "'how do I abuse unconstrained delegation'); the page named after the technique is ranked first. " +
+      "with snippets and each page's size. It takes terms, not a question: the name of the technique ('kerberoast', " +
+      "'docker escape'), or the words of the situation when you cannot name it ('aws s3 enumeration', 'lxd group privilege " +
+      "escalation'). The page named after the technique is ranked first. " +
       "Follow up with hacktricks_get_page on a result's path to read the content.",
     inputSchema: {
-      query: z.string().min(1).describe("Search terms or a plain question, e.g. 'docker escape', 'aws s3 enumeration' or 'how do I escalate from the lxd group'"),
+      query: z
+        .string()
+        .min(1)
+        .describe("Terms: the technique's name, or the words of the situation when you cannot name it, e.g. 'docker escape', 'aws s3 enumeration', 'lxd group privilege escalation'"),
       category: z
         .string()
         .max(MAX_CATEGORY)
@@ -566,6 +573,8 @@ function describeTechnique(m: EscalationMatch, n: number, read: (page: string, h
 // The payload collections are a store of their own (src/payloads-tools.ts):
 // nothing here mixes them into the HackTricks answers.
 registerPayloadTools(server, () => index);
+// Internal All TheThings is a store of its own too (src/internal-tools.ts).
+registerInternalTools(server, () => index);
 
 async function main() {
   const transport = new StdioServerTransport();

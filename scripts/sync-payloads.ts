@@ -1,5 +1,7 @@
 /**
- * Index the payload collections (src/payloads.ts) for the payloads_* tools.
+ * Index the collections beside the HackTricks books: the payload collections
+ * (src/payloads.ts) for the payloads_* tools, and Internal All The Things
+ * (src/internal.ts) for the internal_* tools, each into tables of its own.
  *
  * Payloads All The Things comes as one tarball and is read whole into memory:
  * every file is indexed, a text file with its content. Nothing of it is
@@ -7,8 +9,8 @@
  * indexer gets to them. What it does not hold: the antivirus test file, a
  * program that runs on a server as it is (a shell: antivirus software flags
  * its text wherever that lands in a file, an agent host's log included), and
- * the pages that only say their content moved to InternalAllTheThings
- * (src/payloads.ts). SecLists is nearly two
+ * the pages that only say their content moved to InternalAllTheThings, which
+ * has tables of its own. SecLists is nearly two
  * gigabytes of wordlists and webshells, so only its file listing is fetched (one call to GitHub's API,
  * which allows 60 an hour without a token and more with GITHUB_TOKEN set) and
  * the README of each folder; its files are listed with their path, their size
@@ -17,12 +19,17 @@
  * The folders are the topics an agent can ask for by name: the top-level
  * folders of Payloads All The Things, and every folder of SecLists, each with
  * what its README opens with.
+ *
+ * Every markdown page is read with LF line endings, whatever its file holds
+ * (src/markdown.ts).
  */
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { t as listTar } from "tar";
 import { downloadBuffer } from "./download.js";
-import { cleanMarkdown, extractOutline, pageTitle } from "../src/markdown.js";
+import { cleanMarkdown, extractOutline, normalizeLineEndings, pageTitle } from "../src/markdown.js";
+import { INTERNAL, internalSiteUrl, internalSourceUrl } from "../src/internal.js";
+import { insertInternalPages, type InternalPageRow } from "../src/internal-db.js";
 import {
   describe,
   extensionOf,
@@ -39,10 +46,12 @@ import {
 } from "../src/payloads.js";
 import { insertPayloadFiles, insertPayloadPages, insertPayloadTopics, type PayloadFileRow, type PayloadPageRow } from "../src/payloads-db.js";
 
-/** What one source gave: its page and file count, and the pages cleaning damaged. */
+/** What the collections gave: their page and file counts, and the pages cleaning damaged. */
 export interface PayloadIndex {
   pages: number;
   files: number;
+  /** The pages of Internal All The Things. */
+  internal: number;
   damaged: string[];
 }
 
@@ -56,6 +65,12 @@ interface Entry {
 
 const folderOf = (file: string): string => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : "");
 const isReadme = (file: string): boolean => file.split("/").pop() === "README.md";
+
+/** The text of a markdown file with LF line endings, or null when it is not text. */
+const markdownOf = (buffer: Buffer): string | null => {
+  const text = fileText(buffer);
+  return text === null ? null : normalizeLineEndings(text);
+};
 
 /** GitHub's API speaks freely to a token; without one it allows few requests. */
 const gitHubHeaders = (): Record<string, string> => {
@@ -75,11 +90,11 @@ async function fileTree(repository: string, sha: string): Promise<{ path: string
   return body.tree.filter((entry) => entry.type === "blob").map((entry) => ({ path: entry.path, size: entry.size ?? 0 }));
 }
 
-/** A source that is read whole, straight out of its tarball into memory. */
-async function readWhole(source: PayloadSource, sha: string): Promise<Entry[]> {
-  const tarball = await downloadBuffer(source.repository, sha);
-  const root = `${source.repository.split("/")[1]}-${sha}/`;
-  const entries: Entry[] = [];
+/** Every regular file of a repository at a commit, by path, straight out of its tarball into memory. */
+async function inMemoryTarball(repository: string, title: string, sha: string): Promise<Map<string, Buffer>> {
+  const tarball = await downloadBuffer(repository, sha);
+  const root = `${repository.split("/")[1]}-${sha}/`;
+  const files = new Map<string, Buffer>();
   const reading: Promise<void>[] = [];
   const parser = listTar({
     onReadEntry: (entry) => {
@@ -92,10 +107,7 @@ async function readWhole(source: PayloadSource, sha: string): Promise<Entry[]> {
           entry.on("data", (chunk: Buffer) => chunks.push(chunk));
           entry.on("error", reject);
           entry.on("end", () => {
-            const buffer = Buffer.concat(chunks);
-            // Tarballs of GitHub hold text as UTF-8; a markdown file that is not stays a file.
-            const markdown = /\.md$/i.test(file) ? fileText(buffer) : null;
-            entries.push(markdown !== null ? { path: file, size: buffer.length, markdown } : { path: file, size: buffer.length, buffer });
+            files.set(file, Buffer.concat(chunks));
             resolve();
           });
         }),
@@ -110,8 +122,20 @@ async function readWhole(source: PayloadSource, sha: string): Promise<Entry[]> {
   parser.end(tarball);
   await done;
   await Promise.all(reading);
-  if (entries.length === 0) throw new Error(`The tarball of ${source.title} at ${sha.slice(0, 7)} holds no file under ${root}`);
-  return entries.sort((a, b) => a.path.localeCompare(b.path));
+  if (files.size === 0) throw new Error(`The tarball of ${title} at ${sha.slice(0, 7)} holds no file under ${root}`);
+  return files;
+}
+
+/** A source that is read whole: every file, markdown with its text. */
+async function readWhole(source: PayloadSource, sha: string): Promise<Entry[]> {
+  const files = await inMemoryTarball(source.repository, source.title, sha);
+  return [...files]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([file, buffer]) => {
+      // Tarballs of GitHub hold text as UTF-8; a markdown file that is not stays a file.
+      const markdown = /\.md$/i.test(file) ? markdownOf(buffer) : null;
+      return markdown !== null ? { path: file, size: buffer.length, markdown } : { path: file, size: buffer.length, buffer };
+    });
 }
 
 /** A source that is listed: every path and size, and the README of each folder. */
@@ -138,7 +162,7 @@ async function readCatalogue(source: PayloadSource, sha: string): Promise<Entry[
   return tree.map((entry) => {
     const buffer = readmes.get(entry.path);
     if (!buffer) return entry;
-    const markdown = fileText(buffer);
+    const markdown = markdownOf(buffer);
     return markdown !== null ? { path: entry.path, size: buffer.length, markdown } : entry;
   });
 }
@@ -224,7 +248,48 @@ function rowsOf(
 }
 
 /**
- * Index every collection at its commit. Returns the page and file count and
+ * Internal All The Things: every page under docs/, out of its tarball and
+ * into memory. Left out: the two files at the root of docs/, a page about
+ * contributing and the disclaimer, which hold no cheatsheet. The build stops
+ * when mkdocs.yml names another site than the one the index links to.
+ */
+async function indexInternal(db: DatabaseSync, sha: string, guard: (raw: string, cleaned: string) => string[]): Promise<{ pages: number; damaged: string[] }> {
+  const files = await inMemoryTarball(INTERNAL.repository, INTERNAL.title, sha);
+  const site = /^site_url:\s*(\S+)/m.exec(files.get("mkdocs.yml")?.toString("utf8") ?? "")?.[1]?.replace(/\/+$/, "");
+  if (site !== INTERNAL.site) {
+    throw new Error(`mkdocs.yml of ${INTERNAL.title} names the site ${site ?? "none"}; src/internal.ts links ${INTERNAL.site}`);
+  }
+  const pages: Omit<InternalPageRow, "page_id">[] = [];
+  const damaged: string[] = [];
+  for (const [file, buffer] of [...files].sort(([a], [b]) => a.localeCompare(b))) {
+    if (!file.startsWith(`${INTERNAL.docs}/`) || !/\.md$/i.test(file)) continue;
+    const pagePath = file.slice(INTERNAL.docs.length + 1);
+    if (!pagePath.includes("/")) continue;
+    const raw = markdownOf(buffer);
+    if (raw === null) continue;
+    const content = cleanMarkdown(raw);
+    if (content.length < 40) continue; // skip stubs
+    const taken = guard(raw, content);
+    if (taken.length > 0) damaged.push(`${INTERNAL.id}: ${pagePath}: ${taken.join(", ")}`);
+    pages.push({
+      path: pagePath,
+      title: pageTitle(content, path.basename(pagePath, ".md")),
+      area: pagePath.split("/")[0],
+      folder: folderOf(pagePath),
+      summary: describe(content),
+      outline: JSON.stringify(extractOutline(content)),
+      content,
+      url: internalSiteUrl(pagePath),
+      source: internalSourceUrl(sha, pagePath),
+    });
+  }
+  insertInternalPages(db, pages);
+  console.log(`${INTERNAL.title}: indexed ${pages.length} pages (${sha.slice(0, 7)})`);
+  return { pages: pages.length, damaged };
+}
+
+/**
+ * Index every collection at its commit. Returns the page and file counts and
  * the pages cleaning damaged; the caller refuses the index when there are any.
  */
 export async function indexPayloadSources(
@@ -277,5 +342,7 @@ export async function indexPayloadSources(
     fileCount += files.length;
     console.log(`${source.title}: indexed ${pages.length} pages, ${files.length} files, ${topics.size} topics (${sha.slice(0, 7)})`);
   }
-  return { pages: pageCount, files: fileCount, damaged };
+  const internal = await indexInternal(db, shas.get(INTERNAL.recordKey)!, guard);
+  damaged.push(...internal.damaged);
+  return { pages: pageCount, files: fileCount, internal: internal.pages, damaged };
 }

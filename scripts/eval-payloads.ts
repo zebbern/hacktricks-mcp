@@ -80,7 +80,6 @@ interface Route {
 
 const pct = (n: number, total: number) => `${((100 * n) / total).toFixed(0).padStart(3)}%`;
 const asks: Ask[] = ["named", "goal"];
-const folderOf = (target: string) => target.replace(/\/$/, "").split("/").slice(0, -1).join("/");
 
 /** The deepest folder of the target an answer names: the target itself, else the longest ancestor it includes, else null. A target that ends in a slash is a folder, and naming it is naming the target. */
 function pointsAt(text: string, expect: string[]): string | null {
@@ -124,6 +123,8 @@ const transport = new StdioClientTransport({
 });
 const client = new Client({ name: "eval-payloads", version: "0.0.1" });
 await client.connect(transport);
+// The tools are listed first, as a host lists them: the client validates a structured answer against its tool's output schema only for tools it has listed.
+await client.listTools();
 
 type Answer = { text: string; paths: string[] };
 const call = async (name: string, args: Record<string, unknown>): Promise<Answer> => {
@@ -271,7 +272,7 @@ const printRoutes = (ask: Ask) => {
 const skillRoute = (ask: Ask) => ROUTES[ask][ROUTES[ask].length - 1].label;
 
 const meta = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "data", "meta.json"), "utf8"));
-const revision = Object.values(meta.payloads ?? {})
+const revision = Object.values(meta.collections ?? meta.payloads ?? {})
   .map((sha) => String(sha).slice(0, 7))
   .join(" and ");
 console.log(

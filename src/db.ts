@@ -35,11 +35,11 @@ export interface SearchHit {
  * Layout of the index files in data/. Bump it when a rebuild must reach every
  * index although upstream has not moved: a layout change, or a change in how
  * the indexer turns pages into rows (this file, src/toc.ts, src/markdown.ts,
- * src/permissions.ts, src/payloads.ts).
+ * src/permissions.ts, src/payloads.ts, src/internal.ts).
  * The sync script then rebuilds, and a server ignores indexes built for another
  * number (src/refresh.ts).
  */
-export const INDEX_SCHEMA = 8;
+export const INDEX_SCHEMA = 9;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS pages (
@@ -123,6 +123,31 @@ CREATE VIRTUAL TABLE IF NOT EXISTS payload_files_fts USING fts5(
 CREATE TRIGGER IF NOT EXISTS payload_files_ai AFTER INSERT ON payload_files BEGIN
   INSERT INTO payload_files_fts(rowid, name, path, folder, content)
   VALUES (new.file_id, new.name, new.path, new.folder, new.content);
+END;
+
+-- Internal All The Things (src/internal.ts) for the internal_* tools: a
+-- cheatsheet and playbook collection that reaches a caller through nothing
+-- else.
+CREATE TABLE IF NOT EXISTS internal_pages (
+  page_id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,           -- under docs/, e.g. cheatsheets/shell-reverse-cheatsheet.md
+  title TEXT NOT NULL,                 -- the page's first heading
+  area TEXT NOT NULL,                  -- its top-level folder
+  folder TEXT NOT NULL,                -- the folder it lies in
+  summary TEXT NOT NULL,
+  outline TEXT NOT NULL,               -- JSON-serialized Heading[]
+  content TEXT NOT NULL,
+  url TEXT NOT NULL,                   -- the page on the rendered site
+  source TEXT NOT NULL                 -- its markdown on GitHub, at the commit the index holds
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS internal_pages_fts USING fts5(
+  title, path, folder, content,
+  content='internal_pages', content_rowid='page_id',
+  tokenize='porter unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS internal_pages_ai AFTER INSERT ON internal_pages BEGIN
+  INSERT INTO internal_pages_fts(rowid, title, path, folder, content)
+  VALUES (new.page_id, new.title, new.path, new.folder, new.content);
 END;
 
 -- HackTricks Cloud's permission data (src/permissions.ts), for hacktricks_cloud_permissions.

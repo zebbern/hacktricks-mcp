@@ -24,7 +24,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { BOOKS, sourceUrl, wikiUrl, type Book } from "../src/books.js";
 import { INDEX_SCHEMA, createDb, insertPage, insertPermissionData } from "../src/db.js";
-import { cleanMarkdown, codeBlocks, extractOutline, pageTitle } from "../src/markdown.js";
+import { cleanMarkdown, codeBlocks, extractOutline, normalizeLineEndings, pageTitle } from "../src/markdown.js";
 import {
   combinationRows,
   escalationRows,
@@ -37,6 +37,7 @@ import {
   type RuleRow,
 } from "../src/permissions.js";
 import { PAYLOAD_SOURCES } from "../src/payloads.js";
+import { INTERNAL } from "../src/internal.js";
 import { parseSummary, pruneToc, type TocNode } from "../src/toc.js";
 import { downloadTarball, headSha } from "./download.js";
 import { indexPayloadSources } from "./sync-payloads.js";
@@ -149,7 +150,7 @@ function indexBook(book: Book, srcDir: string, db: DatabaseSync): { tree: TocNod
   const damaged: string[] = [];
   for (const file of files) {
     const rel = path.relative(srcDir, file).split(path.sep).join("/");
-    const raw = fs.readFileSync(file, "utf8");
+    const raw = normalizeLineEndings(fs.readFileSync(file, "utf8"));
     const content = cleanMarkdown(raw);
     if (content.length < 40) continue; // skip stubs
     const metaEntry = pages.get(rel);
@@ -207,14 +208,16 @@ function indexPermissions(srcDir: string, db: DatabaseSync): number {
 async function main() {
   const shas = new Map(BOOKS.map((book) => [book.id, headSha(book.repository)] as const));
   for (const book of BOOKS) console.log(`${book.title} master: ${shas.get(book.id)}`);
-  const payloadShas = new Map(PAYLOAD_SOURCES.map((source) => [source.recordKey, headSha(source.repository)] as const));
-  for (const source of PAYLOAD_SOURCES) console.log(`${source.title} master: ${payloadShas.get(source.recordKey)}`);
+  // The collections beside the books, by the key each has in the record.
+  const collections = new Map<string, string>(PAYLOAD_SOURCES.map((source) => [source.recordKey, headSha(source.repository)] as const));
+  collections.set(INTERNAL.recordKey, headSha(INTERNAL.repository, INTERNAL.branch));
+  for (const source of [...PAYLOAD_SOURCES, INTERNAL]) console.log(`${source.title} ${"branch" in source ? source.branch : "master"}: ${collections.get(source.recordKey)}`);
 
   const prev = fs.existsSync(META_PATH) ? JSON.parse(fs.readFileSync(META_PATH, "utf8")) : null;
   if (
     prev?.schema === INDEX_SCHEMA &&
     BOOKS.every((book) => prev.books?.[book.id] === shas.get(book.id)) &&
-    PAYLOAD_SOURCES.every((source) => prev.payloads?.[source.recordKey] === payloadShas.get(source.recordKey)) &&
+    [...collections].every(([key, sha]) => prev.collections?.[key] === sha) &&
     fs.existsSync(DB_PATH)
   ) {
     console.log("Index already up to date — nothing to do.");
@@ -246,7 +249,7 @@ async function main() {
       const techniques = indexPermissions(srcDir, db);
       if (techniques > 0) console.log(`${book.title}: indexed ${techniques} escalation techniques`);
     }
-    const payloads = await indexPayloadSources(db, payloadShas, takenByCleaning);
+    const payloads = await indexPayloadSources(db, collections, takenByCleaning);
     damaged.push(...payloads.damaged);
     db.close();
     // An index that lost more than scaffolding is not written at all.
@@ -257,7 +260,7 @@ async function main() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.copyFileSync(tmpDb, DB_PATH);
     fs.writeFileSync(TOC_PATH, JSON.stringify(toc, null, 1));
-    const record = { schema: INDEX_SCHEMA, books: Object.fromEntries(shas), payloads: Object.fromEntries(payloadShas) };
+    const record = { schema: INDEX_SCHEMA, books: Object.fromEntries(shas), collections: Object.fromEntries(collections) };
     fs.writeFileSync(RECORD_PATH, `${JSON.stringify(record, null, 2)}\n`);
     fs.writeFileSync(
       META_PATH,
@@ -268,6 +271,7 @@ async function main() {
           pageCount: indexed,
           payloadPages: payloads.pages,
           payloadFiles: payloads.files,
+          internalPages: payloads.internal,
           dbBytes: fs.statSync(DB_PATH).size,
         },
         null,
@@ -275,7 +279,7 @@ async function main() {
       ),
     );
     console.log(
-      `Indexed ${indexed} pages and ${payloads.pages + payloads.files} payload pages and files -> data/hacktricks.db (${(fs.statSync(DB_PATH).size / 1e6).toFixed(1)} MB)`,
+      `Indexed ${indexed} pages, ${payloads.pages + payloads.files} payload pages and files and ${payloads.internal} cheatsheet pages -> data/hacktricks.db (${(fs.statSync(DB_PATH).size / 1e6).toFixed(1)} MB)`,
     );
   } finally {
     removeTemp(tmp);
