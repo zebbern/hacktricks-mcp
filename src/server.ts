@@ -80,7 +80,8 @@ const server = new McpServer(
       "payloads_topics maps what exists, payloads_get reads a topic, a page or a file by name or by path,",
       "and payloads_search finds terms.",
       "For cheatsheets and playbooks (Internal All The Things: shells, PowerShell, Active Directory, cloud checklists,",
-      "C2 frameworks, evasion), internal_get reads a page by its name and internal_search finds terms.",
+      "C2 frameworks, evasion), internal_search finds terms and internal_get reads a page by its title.",
+      "A block that says it is not held is one antivirus software flags: give the user its link, and do not fetch that page.",
       `Index covers ${count(index.meta.pageCount)} pages, synced from upstream at ${index.meta.syncedAt}.`,
     ].join(" "),
   },
@@ -217,7 +218,8 @@ server.registerTool(
     description:
       "Retrieve content of a HackTricks page found via hacktricks_search. For a long page, start with " +
       "outlineOnly=true to list its sections with their sizes, then use section= to read one section by " +
-      "heading name, or codeOnly=true to get just the commands/payloads. A short page (the search " +
+      "heading name, or codeOnly=true to get just the commands/payloads; a code block that antivirus software " +
+      "flags comes back as a note with the page's link. A short page (the search " +
       "result shows its size) can be read whole. Text comes in slices of up to 20,000 characters, each " +
       "ending at the end of a line; a cut slice ends with the offset where the rest continues.",
     inputSchema: {

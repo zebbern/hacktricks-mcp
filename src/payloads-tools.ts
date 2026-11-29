@@ -508,7 +508,7 @@ export function registerPayloadTools(server: McpServer, active: () => Index): vo
         "Read one thing of the payload collections by name or by path. A topic by name ('SQL Injection', 'upload', 'jwt') lists its pages, its files " +
         "and the sections of its README; a folder of SecLists ('Passwords/Default-Credentials') lists its wordlists with sizes; a page is read whole, " +
         "in one section or as its code blocks; a text file of Payloads All The Things (a bypass file, a payload list, a polyglot) comes back as written, " +
-        "ready to be saved under its name; a webshell or other server-side program (in either collection), a wordlist or a binary file " +
+        "ready to be saved under its name; a webshell or other server-side program (in either collection), a file antivirus software flags, a wordlist or a binary file " +
         "comes back with its size and its download link. " +
         "It takes a name, a path or a link, not a question: " +
         "payloads_topics shows what exists, payloads_search finds a term. Text comes in slices of up to 20,000 characters.",
