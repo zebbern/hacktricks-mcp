@@ -1,6 +1,6 @@
 {
   "name": "@zebbern/hacktricks-mcp",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "mcpName": "io.github.zebbern/hacktricks-mcp",
   "description": "MCP server giving AI agents fast full-text search and section-level retrieval over the HackTricks security wiki and its Cloud book (AWS, Azure, GCP, Kubernetes, CI/CD), and a check of cloud permissions against the book's rated lists and escalation catalog. Beside the books, three lookup tools over Payloads All The Things and SecLists: ready-made payloads, bypass files and wordlists, found by name, path or term; and two over Internal All The Things: 167 cheatsheets and playbooks for shells, PowerShell, Active Directory, cloud checklists and red team work. Ships with a pre-built index of all of them, synced with upstream every 3 days and refreshed in the background.",
   "type": "module",
