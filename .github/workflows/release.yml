@@ -20,6 +20,11 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      # Before anything is published: the registry's own validation runs in
+      # the last job, when the package is already out, and a listing it
+      # refuses stays behind until the job is run again.
+      - run: node scripts/check-registry.mjs
+
       - uses: actions/setup-node@v6
         with:
           node-version: 24

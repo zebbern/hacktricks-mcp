@@ -26,6 +26,11 @@ jobs:
           node scripts/sync-skills.mjs --check
           node scripts/sync-agents.mjs --check
 
+      # The registry validates the listing only after the package is on npm;
+      # this catches what can be checked before.
+      - name: "Guard: the registry listing passes the registry's plain rules"
+        run: node scripts/check-registry.mjs
+
       # GITHUB_TOKEN lets the sync list the files of SecLists through GitHub's
       # API without the limit on anonymous requests.
       - name: Build index from upstream
