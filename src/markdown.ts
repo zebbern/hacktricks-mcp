@@ -181,6 +181,12 @@ export function extractOutline(content: string): Heading[] {
 /** A heading or title as it is shown: without the footnote links that hang off many of them. */
 export const withoutFootnotes = (text: string) => text.replace(/<sup>[\s\S]*?<\/sup>/gi, "").replace(/\s+/g, " ").trim();
 
+/** The title of a page: its first heading, without the emojis HackTricks puts in some; else `fallback`. */
+export function pageTitle(content: string, fallback: string): string {
+  const m = /^#\s+(.+?)\s*$/m.exec(content);
+  return m ? m[1].replace(/[📌🔥⭐️🛠️🔍🎯]/gu, "").trim() : fallback;
+}
+
 /**
  * A heading as a reader sees it and as a request for a section names it:
  * without footnote links, without marks for code style and emphasis, with

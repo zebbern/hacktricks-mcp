@@ -1,19 +1,20 @@
 /**
- * Sync the HackTricks books (src/books.ts) with upstream and rebuild the search index.
+ * Sync the HackTricks books (src/books.ts) and the payload collections
+ * (src/payloads.ts) with upstream and rebuild the search index.
  *
- * 1. Resolve each book's master SHA via `git ls-remote` (no clone needed)
+ * 1. Resolve each repository's master SHA via `git ls-remote` (no clone needed)
  * 2. Skip the rebuild entirely if data/meta.json already matches those SHAs
  * 3. Download each book's tarball and index every .md under src/ into one
  *    database, tagged with its book, plus the permission data of a book that
- *    has it (src/permissions.ts). Writes:
+ *    has it (src/permissions.ts); then index the payload collections
+ *    (scripts/sync-payloads.ts) into the same database. Writes:
  *    - data/hacktricks.db  (SQLite FTS5)
  *    - data/toc.json       (each book's SUMMARY.md tree, keyed by book id)
- *    - data/meta.json      (upstream SHAs, sync time, page count, index schema)
+ *    - data/meta.json      (upstream SHAs, sync time, counts, index schema)
  *    - data/upstream.json  (upstream SHAs and index schema alone: tracked, as the
  *                          record of what a release was built from, so that a
  *                          local sync leaves it unchanged)
  */
-import { execFileSync } from "node:child_process";
 import { extract } from "tar";
 import { parse as parseYaml } from "yaml";
 import fs from "node:fs";
@@ -23,7 +24,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { BOOKS, sourceUrl, wikiUrl, type Book } from "../src/books.js";
 import { INDEX_SCHEMA, createDb, insertPage, insertPermissionData } from "../src/db.js";
-import { cleanMarkdown, codeBlocks, extractOutline } from "../src/markdown.js";
+import { cleanMarkdown, codeBlocks, extractOutline, pageTitle } from "../src/markdown.js";
 import {
   combinationRows,
   escalationRows,
@@ -35,7 +36,10 @@ import {
   type RiskRow,
   type RuleRow,
 } from "../src/permissions.js";
+import { PAYLOAD_SOURCES } from "../src/payloads.js";
 import { parseSummary, pruneToc, type TocNode } from "../src/toc.js";
+import { downloadTarball, headSha } from "./download.js";
+import { indexPayloadSources } from "./sync-payloads.js";
 
 type PermissionData = { risk: RiskRow[]; combinations: CombinationRow[]; escalations: EscalationRow[]; rules: RuleRow[] };
 
@@ -46,23 +50,6 @@ const META_PATH = path.join(DATA_DIR, "meta.json");
 const RECORD_PATH = path.join(DATA_DIR, "upstream.json");
 const TOC_PATH = path.join(DATA_DIR, "toc.json");
 
-function upstreamSha(book: Book): string {
-  const out = execFileSync("git", ["ls-remote", `https://github.com/${book.repository}.git`, "refs/heads/master"], {
-    encoding: "utf8",
-  }).trim();
-  const sha = out.split(/\s+/)[0];
-  if (!/^[0-9a-f]{40}$/.test(sha)) throw new Error(`Unexpected ls-remote output: ${out}`);
-  return sha;
-}
-
-async function downloadTarball(book: Book, sha: string, dest: string): Promise<void> {
-  const url = `https://codeload.github.com/${book.repository}/tar.gz/${sha}`;
-  console.log(`Downloading ${url}`);
-  const res = await fetch(url);
-  if (!res.ok || !res.body) throw new Error(`Tarball download failed: HTTP ${res.status}`);
-  fs.writeFileSync(dest, Buffer.from(await res.arrayBuffer()));
-}
-
 function walkMarkdown(dir: string): string[] {
   const out: string[] = [];
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -71,11 +58,6 @@ function walkMarkdown(dir: string): string[] {
     else if (entry.isFile() && entry.name.endsWith(".md")) out.push(full);
   }
   return out;
-}
-
-function pageTitle(content: string, fallback: string): string {
-  const m = /^#\s+(.+?)\s*$/m.exec(content);
-  return m ? m[1].replace(/[📌🔥⭐️🛠️🔍🎯]/gu, "").trim() : fallback;
 }
 
 /**
@@ -223,13 +205,16 @@ function indexPermissions(srcDir: string, db: DatabaseSync): number {
 }
 
 async function main() {
-  const shas = new Map(BOOKS.map((book) => [book.id, upstreamSha(book)] as const));
+  const shas = new Map(BOOKS.map((book) => [book.id, headSha(book.repository)] as const));
   for (const book of BOOKS) console.log(`${book.title} master: ${shas.get(book.id)}`);
+  const payloadShas = new Map(PAYLOAD_SOURCES.map((source) => [source.recordKey, headSha(source.repository)] as const));
+  for (const source of PAYLOAD_SOURCES) console.log(`${source.title} master: ${payloadShas.get(source.recordKey)}`);
 
   const prev = fs.existsSync(META_PATH) ? JSON.parse(fs.readFileSync(META_PATH, "utf8")) : null;
   if (
     prev?.schema === INDEX_SCHEMA &&
     BOOKS.every((book) => prev.books?.[book.id] === shas.get(book.id)) &&
+    PAYLOAD_SOURCES.every((source) => prev.payloads?.[source.recordKey] === payloadShas.get(source.recordKey)) &&
     fs.existsSync(DB_PATH)
   ) {
     console.log("Index already up to date — nothing to do.");
@@ -247,7 +232,7 @@ async function main() {
     for (const book of BOOKS) {
       const sha = shas.get(book.id)!;
       const tarball = path.join(tmp, `${book.id}.tar.gz`);
-      await downloadTarball(book, sha, tarball);
+      await downloadTarball(book.repository, sha, tarball);
       console.log(`Extracting tarball (${(fs.statSync(tarball).size / 1e6).toFixed(1)} MB)`);
       await extract({ file: tarball, cwd: tmp });
 
@@ -261,6 +246,8 @@ async function main() {
       const techniques = indexPermissions(srcDir, db);
       if (techniques > 0) console.log(`${book.title}: indexed ${techniques} escalation techniques`);
     }
+    const payloads = await indexPayloadSources(db, payloadShas, takenByCleaning);
+    damaged.push(...payloads.damaged);
     db.close();
     // An index that lost more than scaffolding is not written at all.
     if (damaged.length > 0) {
@@ -270,7 +257,7 @@ async function main() {
     fs.mkdirSync(DATA_DIR, { recursive: true });
     fs.copyFileSync(tmpDb, DB_PATH);
     fs.writeFileSync(TOC_PATH, JSON.stringify(toc, null, 1));
-    const record = { schema: INDEX_SCHEMA, books: Object.fromEntries(shas) };
+    const record = { schema: INDEX_SCHEMA, books: Object.fromEntries(shas), payloads: Object.fromEntries(payloadShas) };
     fs.writeFileSync(RECORD_PATH, `${JSON.stringify(record, null, 2)}\n`);
     fs.writeFileSync(
       META_PATH,
@@ -279,6 +266,8 @@ async function main() {
           ...record,
           syncedAt: new Date().toISOString(),
           pageCount: indexed,
+          payloadPages: payloads.pages,
+          payloadFiles: payloads.files,
           dbBytes: fs.statSync(DB_PATH).size,
         },
         null,
@@ -286,10 +275,31 @@ async function main() {
       ),
     );
     console.log(
-      `Indexed ${indexed} pages -> data/hacktricks.db (${(fs.statSync(DB_PATH).size / 1e6).toFixed(1)} MB)`,
+      `Indexed ${indexed} pages and ${payloads.pages + payloads.files} payload pages and files -> data/hacktricks.db (${(fs.statSync(DB_PATH).size / 1e6).toFixed(1)} MB)`,
     );
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTemp(tmp);
+  }
+}
+
+/**
+ * Remove the folder a sync worked in, as well as it can: on Windows antivirus
+ * software holds a file of a folder it has just scanned for a moment, and a
+ * cleanup that fails must neither fail a sync that succeeded nor hide the
+ * error of one that did not.
+ */
+function removeTemp(dir: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch (err) {
+      if (attempt >= 20) {
+        console.error(`Could not remove ${dir} (${(err as Error).message}); it can be deleted by hand.`);
+        return;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+    }
   }
 }
 

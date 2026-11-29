@@ -15,9 +15,11 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BOOKS } from "./books.js";
 import { lookupPage, searchPages, searchTerms, listCategories, MAX_TERMS, type PageLookup, type PageRow } from "./db.js";
-import { codeBlocks, findHeading, sectionText, extractCodeBlocks, withoutFootnotes, plainText, sectionLengths, type CodeBlock, type Heading } from "./markdown.js";
+import { findHeading, sectionText, extractCodeBlocks, withoutFootnotes, plainText, type Heading } from "./markdown.js";
 import { checkPermissions, type EscalationMatch } from "./permission-check.js";
 import { PROVIDERS, SEVERITIES, type Severity } from "./permissions.js";
+import { registerPayloadTools } from "./payloads-tools.js";
+import { endOfSlice, outlineLines, printCodeBlock, shown } from "./reading.js";
 import { refreshInBackground, startupIndex, type Index } from "./refresh.js";
 import type { TocNode } from "./toc.js";
 
@@ -56,8 +58,6 @@ try {
 const pkg = JSON.parse(fs.readFileSync(path.join(PKG_ROOT, "package.json"), "utf8"));
 const count = (n: number) => n.toLocaleString("en-US");
 const pages = (n: number) => `${count(n)} ${n === 1 ? "page" : "pages"}`;
-/** An input as a message quotes it: long enough to recognise, short enough to read, with its length when cut. */
-const shown = (s: string, max = 120): string => (s.length > max ? `${s.slice(0, max)}… (${s.length.toLocaleString("en-US")} characters)` : s);
 
 // Longer than this is pasted text, not a path, a category or a permission: it
 // is refused at the schema instead of being echoed back or matched against.
@@ -75,6 +75,9 @@ const server = new McpServer(
       "Use hacktricks_search to find relevant pages, then hacktricks_get_page to read them.",
       "For cloud permissions, hacktricks_cloud_permissions rates them and lists the escalation techniques they enable.",
       "Prefer section= or codeOnly= on get_page to keep responses small.",
+      "For ready-made payloads, webshells, bypass files and wordlists (Payloads All The Things and SecLists),",
+      "payloads_topics maps what exists, payloads_get reads a topic, a page or a file by name or by path,",
+      "and payloads_search finds terms.",
       `Index covers ${count(index.meta.pageCount)} pages, synced from upstream at ${index.meta.syncedAt}.`,
     ].join(" "),
   },
@@ -89,48 +92,6 @@ const READONLY = {
 
 /** The first line of a page: its title and where a human can read it online (the source link for pages the wiki does not publish). */
 const pageHeader = (page: PageRow) => `# ${withoutFootnotes(page.title)}\n${page.wiki || page.url}\n\n`;
-
-/**
- * One code block as the tool prints it: its label when the page gives one,
- * then the fence with its language. A block that shows a fence inside it gets
- * a longer one around it, so that it stays one block for the reader.
- */
-const printCodeBlock = (block: CodeBlock): string => {
-  const inner = Math.max(2, ...block.code.split("\n").map((line) => /^\s*(`{3,})/.exec(line)?.[1].length ?? 2));
-  return `${block.label ? `**${block.label}**\n` : ""}${"`".repeat(Math.max(3, inner + 1))}${block.language}\n${block.code}\n${"`".repeat(Math.max(3, inner + 1))}`;
-};
-
-/** The most a slice of a long text holds. */
-const SLICE = 20_000;
-
-/**
- * Where the slice of `content` that starts at `offset` ends: at most SLICE
- * characters further, and moved back to the end of a line and before any code
- * block that starts there, as long as that leaves a tenth of a slice. The
- * notice of where the text continues then never stands inside a line, and a
- * command is not handed over in two parts unless its block fills nearly a
- * whole slice.
- */
-function endOfSlice(content: string, offset: number): number {
-  const hard = Math.min(offset + SLICE, content.length);
-  if (hard >= content.length) return content.length;
-  const lines = content.split("\n");
-  let at = 0;
-  const starts = lines.map((line) => {
-    const start = at;
-    at += line.length + 1;
-    return start;
-  });
-  // The first line that would be cut, and so the line the slice ends before.
-  const cut = starts.findIndex((start) => start >= hard);
-  if (cut < 0) return hard;
-  let end = starts[cut];
-  const floor = offset + SLICE / 10;
-  if (end <= floor) return hard;
-  const block = codeBlocks(lines).find(([from, to]) => from <= cut && cut < to);
-  if (block && starts[block[0]] > floor) end = starts[block[0]];
-  return end;
-}
 
 /** Why a path named no page, and what to do about it. */
 function noPage(found: Exclude<PageLookup, { kind: "page" }>, input: string): string {
@@ -150,18 +111,7 @@ function noPage(found: Exclude<PageLookup, { kind: "page" }>, input: string): st
  */
 function pageOutline(page: PageRow, headings: Heading[]) {
   const size = (n: number) => n.toLocaleString("en-US");
-  const sizes = sectionLengths(page.content, headings);
-  const outline = headings.map((h, i) => {
-    // A heading whose section is mostly its subsections is a container. Asking
-    // for it returns all of them, so say that instead of a bare size.
-    let subsections = 0;
-    for (const next of headings.slice(i + 1)) {
-      if (next.level <= h.level) break;
-      if (next.level === h.level + 1) subsections++;
-    }
-    const extent = subsections > 0 ? `${size(sizes[i])} chars in ${subsections} subsections` : `${size(sizes[i])} chars`;
-    return `${"  ".repeat(h.level - 1)}${withoutFootnotes(h.text)} (${extent})`;
-  });
+  const outline = outlineLines(page.content, headings);
   const summary =
     headings.length === 0
       ? `Page is ${size(page.content.length)} chars and has no headings, so read it without section.`
@@ -612,6 +562,10 @@ function describeTechnique(m: EscalationMatch, n: number, read: (page: string, h
   if (m.mitigation) lines.push(`   mitigate: ${m.mitigation}`);
   return lines;
 }
+
+// The payload collections are a store of their own (src/payloads-tools.ts):
+// nothing here mixes them into the HackTricks answers.
+registerPayloadTools(server, () => index);
 
 async function main() {
   const transport = new StdioServerTransport();

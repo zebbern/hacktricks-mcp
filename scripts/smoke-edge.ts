@@ -113,7 +113,12 @@ async function main() {
     const blank = await start({ HACKTRICKS_DB: "", HACKTRICKS_INDEX_URL: "   ", HACKTRICKS_CACHE_DIR: "", LOCALAPPDATA: home, XDG_CACHE_HOME: home, HOME: home });
     await blank.client.connect(blank.transport);
     const { tools } = await blank.client.listTools();
-    expect(tools.length === 4, "a blank HACKTRICKS_DB or HACKTRICKS_INDEX_URL kept the tools from being listed", JSON.stringify(tools.map((t) => t.name)));
+    const listed = tools.map((t) => t.name).join();
+    expect(
+      listed === "hacktricks_search,hacktricks_get_page,hacktricks_get_toc,hacktricks_cloud_permissions,payloads_topics,payloads_get,payloads_search",
+      "a blank HACKTRICKS_DB or HACKTRICKS_INDEX_URL kept a tool from being listed",
+      listed,
+    );
     // Where Windows puts its copy of the bundled index says which cache folder was used.
     const defaults = ["hacktricks-mcp/cache", "Library/Caches/hacktricks-mcp", ".cache/hacktricks-mcp"].filter((p) => fs.existsSync(path.join(home, p)));
     expect(

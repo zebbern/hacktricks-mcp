@@ -35,11 +35,11 @@ export interface SearchHit {
  * Layout of the index files in data/. Bump it when a rebuild must reach every
  * index although upstream has not moved: a layout change, or a change in how
  * the indexer turns pages into rows (this file, src/toc.ts, src/markdown.ts,
- * src/permissions.ts).
+ * src/permissions.ts, src/payloads.ts).
  * The sync script then rebuilds, and a server ignores indexes built for another
  * number (src/refresh.ts).
  */
-export const INDEX_SCHEMA = 7;
+export const INDEX_SCHEMA = 8;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS pages (
@@ -62,6 +62,67 @@ CREATE VIRTUAL TABLE IF NOT EXISTS pages_fts USING fts5(
 CREATE TRIGGER IF NOT EXISTS pages_ai AFTER INSERT ON pages BEGIN
   INSERT INTO pages_fts(rowid, title, path, category, content)
   VALUES (new.page_id, new.title, new.path, new.category, new.content);
+END;
+
+-- The payload collections (src/payloads.ts) for the payloads_* tools. A topic
+-- is a folder an agent can ask for by name; a page is a markdown file; a file
+-- is anything else.
+CREATE TABLE IF NOT EXISTS payload_topics (
+  source_id TEXT NOT NULL,
+  topic TEXT NOT NULL,                  -- the folder's path in the repository
+  name TEXT NOT NULL,                   -- its last folder name
+  description TEXT NOT NULL,            -- what its README opens with; empty when it has none
+  pages INTEGER NOT NULL,               -- markdown files under it, at every depth
+  files INTEGER NOT NULL,               -- other files under it, at every depth
+  bytes INTEGER NOT NULL,
+  PRIMARY KEY (source_id, topic)
+);
+CREATE TABLE IF NOT EXISTS payload_pages (
+  page_id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  title TEXT NOT NULL,
+  topic TEXT NOT NULL,                  -- the folder the page lies in; empty at the root
+  summary TEXT NOT NULL,
+  outline TEXT NOT NULL,                -- JSON-serialized Heading[]
+  content TEXT NOT NULL,
+  url TEXT NOT NULL,
+  UNIQUE (source_id, path)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS payload_pages_fts USING fts5(
+  title, path, topic, content,
+  content='payload_pages', content_rowid='page_id',
+  tokenize='porter unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS payload_pages_ai AFTER INSERT ON payload_pages BEGIN
+  INSERT INTO payload_pages_fts(rowid, title, path, topic, content)
+  VALUES (new.page_id, new.title, new.path, new.topic, new.content);
+END;
+CREATE TABLE IF NOT EXISTS payload_files (
+  file_id INTEGER PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  path TEXT NOT NULL,
+  folder TEXT NOT NULL,                 -- the directory the file lies in; empty at the root
+  name TEXT NOT NULL,
+  ext TEXT NOT NULL,
+  kind TEXT NOT NULL,                   -- text, wordlist or download (src/payloads.ts)
+  bytes INTEGER NOT NULL,
+  lines INTEGER,                        -- of a text file or wordlist the index read; NULL otherwise
+  described_by TEXT NOT NULL,           -- README of the file's folder or of the nearest one above; empty when there is none
+  content TEXT,                         -- a text file as written; NULL for every other file
+  preview TEXT NOT NULL,                -- first lines of a wordlist the index read; else ''
+  url TEXT NOT NULL,
+  raw_url TEXT NOT NULL,
+  UNIQUE (source_id, path)
+);
+CREATE VIRTUAL TABLE IF NOT EXISTS payload_files_fts USING fts5(
+  name, path, folder, content,
+  content='payload_files', content_rowid='file_id',
+  tokenize='porter unicode61'
+);
+CREATE TRIGGER IF NOT EXISTS payload_files_ai AFTER INSERT ON payload_files BEGIN
+  INSERT INTO payload_files_fts(rowid, name, path, folder, content)
+  VALUES (new.file_id, new.name, new.path, new.folder, new.content);
 END;
 
 -- HackTricks Cloud's permission data (src/permissions.ts), for hacktricks_cloud_permissions.

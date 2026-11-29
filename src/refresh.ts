@@ -39,9 +39,14 @@ export interface IndexMeta {
   schema: number;
   /** Upstream commit per book id. */
   books: Record<string, string>;
+  /** Upstream commit per payload collection, by the key it has in data/upstream.json (src/payloads.ts). */
+  payloads?: Record<string, string>;
   /** When the index was built; orders indexes, newest last. */
   syncedAt: string;
   pageCount: number;
+  /** What the index holds of the payload collections; an index before layout 8 says nothing. */
+  payloadPages?: number;
+  payloadFiles?: number;
   dbBytes: number;
 }
 
@@ -130,10 +135,15 @@ async function fetchFile(name: string, timeoutMs: number): Promise<Response> {
   return res;
 }
 
-/** A downloaded index counts only if it is whole and readable: the advertised size, the expected columns, the advertised page count. */
+/** A downloaded index counts only if it is whole and readable: the advertised size, the expected columns, the advertised page count and, when it names them, its payload pages and files. */
 function usable(index: Index): boolean {
   try {
     const pages = (index.db.prepare("SELECT count(book) AS n FROM pages").get() as { n: number }).n;
+    if (index.meta.payloadFiles !== undefined) {
+      const files = (index.db.prepare("SELECT count(*) AS n FROM payload_files").get() as { n: number }).n;
+      const payloadPages = (index.db.prepare("SELECT count(*) AS n FROM payload_pages").get() as { n: number }).n;
+      if (files !== index.meta.payloadFiles || payloadPages !== index.meta.payloadPages) return false;
+    }
     return (
       fs.statSync(path.join(index.dir, "hacktricks.db")).size === index.meta.dbBytes &&
       pages === index.meta.pageCount &&

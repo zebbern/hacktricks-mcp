@@ -1,11 +1,13 @@
 ---
 name: hacktricks
-description: Look up offensive-security and cloud techniques in the HackTricks wiki with the hacktricks_search, hacktricks_get_page and hacktricks_get_toc MCP tools, and check cloud permissions with hacktricks_cloud_permissions. Use it whenever a task involves pentesting, privilege escalation (privesc), web exploitation (SQLi, XSS, SSRF, SSTI, XXE, JWT, deserialization, file upload), Active Directory and Kerberos attacks, Linux, Windows or macOS hardening, network services, Wi-Fi attacks, mobile app testing, reverse engineering, binary exploitation, forensics, CTF challenges, or cloud and CI/CD security (AWS, GCP, Azure, Kubernetes, GitHub Actions, Jenkins, Terraform). Use it to review IAM roles and policies, Azure role definitions, GCP IAM or Kubernetes RBAC, and whenever the user names a technique or tool such as kerberoast, mimikatz, impacket, BloodHound, GTFOBins, sqlmap or frida and wants commands or an explanation. Use it even when the user only describes a situation and does not name the technique.
+description: Look up offensive-security and cloud techniques in the HackTricks wiki with the hacktricks_search, hacktricks_get_page and hacktricks_get_toc MCP tools, and check cloud permissions with hacktricks_cloud_permissions. Use it whenever a task involves pentesting, privilege escalation (privesc), web exploitation (SQLi, XSS, SSRF, SSTI, XXE, JWT, deserialization, file upload), Active Directory and Kerberos attacks, Linux, Windows or macOS hardening, network services, Wi-Fi attacks, mobile app testing, reverse engineering, binary exploitation, forensics, CTF challenges, or cloud and CI/CD security (AWS, GCP, Azure, Kubernetes, GitHub Actions, Jenkins, Terraform). Use it to review IAM roles and policies, Azure role definitions, GCP IAM or Kubernetes RBAC, and whenever the user names a technique or tool such as kerberoast, mimikatz, impacket, BloodHound, GTFOBins, sqlmap or frida and wants commands or an explanation. Use it even when the user only describes a situation and does not name the technique. Use it too for a ready-made payload, bypass file, polyglot or webshell (Payloads All The Things) or a wordlist (SecLists), with the payloads_topics, payloads_get and payloads_search tools.
 ---
 
 # HackTricks lookup
 
 The index of two books, HackTricks and HackTricks Cloud, is local and fast, so the only cost to manage is context: pages run to 20,000 characters and more, and everything read stays in the conversation. The steps below find the page that answers a question with the least reading. Measured on 89 questions, each asked as a named technique and as a bare situation, they found it every time.
+
+Beside the books sit two payload collections, Payloads All The Things and SecLists, with tools of their own (see "Ready-made payloads and wordlists" below). They answer lookups and take no question: pass a name, a path or a term.
 
 ## Answer directly, or delegate
 
@@ -29,6 +31,17 @@ PAGES:    <each path read, with the link from the page's first lines>
 3. **Search.** Otherwise call `hacktricks_search` with `limit` 5. Search with the technique's name when the question has one or you recognise it behind the description: that finds the page for 95% of questions, where the question as typed finds it for 57%. Otherwise search with the question as typed.
 4. **Choose.** Read the titles of all five results before choosing, because the first is right only about eight times in ten. In the Cloud book a title is `<provider> - <service> <phase>`, so take the phase the question asks for. When the hits are off-topic, name the technique behind the situation and search again with that name: "request a ticket for a service account and crack it" finds nothing useful as typed, `kerberoast service account ticket crack` puts the Kerberoast page first.
 5. **List.** When you cannot name it, call `hacktricks_get_toc` with the provider or service word (`K8s`, `AWS - IAM`) and pick the page from the listing.
+
+## Ready-made payloads and wordlists
+
+Payloads All The Things holds a topic per attack type: pages, and files such as payload lists, bypass files and polyglots. SecLists holds wordlists and webshells, listed with sizes and download links. Measured on 46 needs, the steps below reached the file every time.
+
+1. **A technique or folder you can name** (`SQL Injection`, `upload`, `XSS Injection`, `Web-Shells`): call `payloads_get` with the name as `target`. It lists the topic's pages, files, subfolders and the sections of its README; one more call with a path from the listing reads the file or the section. A short name works (`ssrf`, `jwt`), and a name several topics share comes back with the candidates.
+2. **A need you cannot name**: call `payloads_search` with the words you have, then name the technique behind the hits and call `payloads_get` with that name. `match: "exact"` finds text as typed and returns its lines.
+3. **To look around**: `payloads_topics` gives the map (about 16,000 characters, less with a `filter` word). Read it once at most.
+
+- A text file of Payloads All The Things comes back as written: save it under its name. A wordlist, a webshell of SecLists or a binary comes back with its link: download it from there.
+- Antivirus software flags many of these files when they are written to disk. Say so when you hand one over.
 
 ## Read the smallest part that answers
 
