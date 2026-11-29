@@ -1,8 +1,8 @@
 {
   "schema": 11,
   "books": {
-    "hacktricks": "cffcd46c6b39f2f1f0b40695466b8446bbe6ea98",
-    "hacktricks-cloud": "f4b1d480411d1475265da4f879f0b31545a19bb9"
+    "hacktricks": "f08c61408db15cca152d9539f833bdd10cd376fa",
+    "hacktricks-cloud": "b70310c69280e617eaca5cd1fb75c58a455e5271"
   },
   "collections": {
     "payloads-all-the-things": "08ea40e77db3f42ef8f20c65196f3936a19b6c86",
