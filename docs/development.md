@@ -62,24 +62,24 @@ npm run eval:workflow -- --misses           # what the skill's route does not fi
 
 The steps are `hacktricks_cloud_permissions` for a question that names cloud permissions, a search with the question (`limit` 5), a search with the technique's name (the `named` form of the question), and `hacktricks_get_toc` with the cloud's word (`K8s`, `AWS - `) or with the rarest topic words of the question. A question is found when an expected page is among the results of a step. The last route of each table is what the skill tells agents to do; the run fails when that route finds the page for less than 90% of the questions, asked either way.
 
-Reference numbers, index of 2,953 pages at upstream `8071290` and `9c25224`. Calls and characters are averages over all 89 questions, so the permissions check, which answers 6 of them, comes to 5,038 characters a question.
+Reference numbers, index of 2,954 pages at upstream `439b5fc` and `d0752bd`. Calls and characters are averages over all 89 questions, so the permissions check, which answers 6 of them, comes to 5,038 characters a question.
 
 | Route | Found | Calls | Characters read |
 |---|---|---|---|
 | The question names the technique: permissions check alone | 6 of 89 | 0.08 | 345 |
-| The question names the technique: search only | 85 of 89 | 1.00 | 1,965 |
-| The question names the technique: the skill's route | 89 of 89 | 1.06 | 2,461 |
+| The question names the technique: search only | 85 of 89 | 1.00 | 1,966 |
+| The question names the technique: the skill's route | 89 of 89 | 1.06 | 2,462 |
 | The question only describes the situation: permissions check alone | 6 of 89 | 0.07 | 340 |
 | The question only describes the situation: search as typed only | 51 of 89 | 1.00 | 1,932 |
 | The same: as typed, then with the technique's name | 87 of 89 | 1.43 | 2,770 |
-| The same: name first, then as typed | 87 of 89 | 1.04 | 2,054 |
-| The same: the skill's route | 89 of 89 | 1.09 | 2,461 |
+| The same: name first, then as typed | 87 of 89 | 1.04 | 2,055 |
+| The same: the skill's route | 89 of 89 | 1.09 | 2,462 |
 
 Two limits of the harness: it counts a page that is in a listing as found, so for the one Kubernetes question that only `hacktricks_get_toc` finds the agent still has to pick the right title; and it cannot show whether a live agent names the technique as the scenario's `named` question does. Only a live run shows that.
 
 Scenarios whose pages upstream has removed are skipped. `area` groups the report.
 
-**`npm run eval:permissions` is the permissions gate.** It checks `hacktricks_cloud_permissions` two ways. Against the catalog by construction: every technique that names permissions the check evaluates (657 of 685) is listed when exactly those are held, and each of the 519 plain conjunctions is not listed without the grants that satisfy one of its requirements. Against `tests/permissions.json`: 17 cases with the expected rating, the techniques that must and must not be listed, the first technique and a page section. Four techniques are known not to be evaluated and are named in the script; a fifth that is not listed from its own permissions fails the run. Add a case when you change the matcher or the indexer's permission step, and look the answer up in the book's data rather than copying it from the tool.
+**`npm run eval:permissions` is the permissions gate.** It checks `hacktricks_cloud_permissions` three ways. Against the catalog by construction: every technique that names permissions the check evaluates (657 of 685) is listed when exactly those are held, and each of the 519 plain conjunctions is not listed without the grants that satisfy one of its requirements. Against `tests/permissions.json`: 17 cases with the expected rating, the techniques that must and must not be listed, the first technique and a page section. And every pointer the check can print names its heading exactly: each of the 16,263 headings of the Cloud book as the check shows it, and each technique pointer, found through the page tool's own lookup. Until both tools shared one definition of a heading's text, 78 headings of the Cloud book with an empty anchor, and 6 technique pointers to them, were answered with the first heading that contained the name. Four techniques are known not to be evaluated and are named in the script; a fifth that is not listed from its own permissions fails the run. Add a case when you change the matcher or the indexer's permission step, and look the answer up in the book's data rather than copying it from the tool.
 
 **`npm run eval:payloads` is the payload lookup gate.** `tests/payloads.json` holds 46 realistic needs with the files or pages that answer them, 31 about Payloads All The Things and 15 about SecLists, each written twice: `named` (the technique or folder is named) and `goal` (the need in the agent's words). The harness plays four steps against the built server: `payloads_get` with the name, `payloads_search` with the need as written (`limit` 5), `payloads_topics` with the need's longest telling word, and `payloads_get` with a folder the answer before it named. A need is reached when an answer names a target, or names a folder it lies in and the next call into that folder does. The last route of each table is what the skill tells agents to do; the run fails when it reaches less than 90% of the needs, asked either way.
 
@@ -183,13 +183,13 @@ For the internal lookup, measured on `tests/internal.json`:
 
 The README quotes these numbers, rounded, with tokens. Run it again when the index or what a tool returns has changed, and move the README with it.
 
-Reference numbers, an index of 2,953 pages. The tokens were counted on the same reads with tiktoken's `o200k_base`; `cl100k_base` gives the same within 1 percent.
+Reference numbers, an index of 2,954 pages. The tokens were counted on the same reads with tiktoken's `o200k_base`; `cl100k_base` gives the same within 1 percent.
 
 | Read | Characters | Tokens |
 |---|---|---|
-| A search of five hits | 1,965 on average | 545 |
-| A page's outline | 688 median; nine pages in ten under 1,382 | 178 |
-| One section of a page | 1,300 median; nine in ten under 3,026 | 305 |
+| A search of five hits | 1,966 on average | 545 |
+| A page's outline | 686 median; nine pages in ten under 1,368 | 178 |
+| One section of a page | 1,302 median; nine in ten under 3,026 | 305 |
 | A whole page | 8,386 median; nine in ten under 24,962 | 1,955 |
 
 A page is 6.3 times that section in the median page, and under 2.5 times in a tenth of the pages. HackTricks text runs at 3.6 characters to a token in search results and at 4.2 to 4.3 in pages and sections, so the tokens of a later run follow from its characters.
@@ -221,6 +221,8 @@ What it does not show: any server but this one, what its maintainer could make o
 None of the payload and internal tests prints page text, and new ones should not either: antivirus software flags a log file that holds it. On a failed check they print the first lines of an answer, cut short.
 
 Every harness lists the tools before it calls one, and a new one should too. The SDK client validates a structured answer against the tool's output schema only for tools it has listed, as a host lists them. `internal_get` once answered with a key outside its schema; no harness had listed the tools, so every gate passed while each of its page answers would have been refused by a real host. The packed package, started with a client that lists, showed it.
+
+A pointer of the permissions check once led to another section. The check and the page tool each decided what a heading's text is, and they disagreed on the empty anchor that a page puts after some headings: the check dropped it, the page tool kept it, so a pointer named no heading exactly and fell back to the first heading that contained the name. They now share `withoutFootnotes` (`src/markdown.ts`). `scripts/smoke.ts` reads every pointer of two checks back and fails unless the section returned is the one named; `npm run eval:permissions` holds every heading of the Cloud book to the same rule.
 
 To add a check, put it in a `check(...)` block in `scripts/smoke-edge.ts`, `scripts/smoke-payloads.ts` or `scripts/smoke-internal.ts`. Assert on what the answer says, not on counts that a new index would change.
 

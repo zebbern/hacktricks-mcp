@@ -48,14 +48,14 @@ Reads one page from the index.
 | `path` | string | required | Page path from search, e.g. `windows-hardening/active-directory-methodology/kerberoast.md`. The ending of a path (`ntlm/README.md`) and a file name without `.md` (`kerberoast`) also work. At most 1,000 characters. |
 | `book` | string | main book wins | `hacktricks` or `hacktricks-cloud`. Only `README.md` and `banners/hacktricks-training.md` exist in both books; use it to pick one of those. |
 | `outlineOnly` | boolean | false | Return the headings with the size of each section and no content. Takes precedence over `section` and `codeOnly`. |
-| `section` | string | none | Extract one section. A heading with exactly that text is preferred, else the first whose text contains it. Marks, footnote links and double spaces do not count. The answer says when several sections share the name, or when none has the text exactly. |
+| `section` | string | none | Extract one section. A heading with exactly that text is preferred, else the first whose text contains it. Marks, footnote links, the empty anchor some headings carry and double spaces do not count. The answer says when several sections share the name, or when none has the text exactly. |
 | `codeOnly` | boolean | false | Return only the fenced code blocks (commands and payloads), each as the wiki shows it: a block in a blockquote or a list item without the markers around it, in a fence with its language, with the label above it when the page gives one |
 | `offset` | integer | 0 | Skip this many characters of the page or section. A cut response ends with the offset where the rest continues. |
 
 **Rules**
 
 - The first lines give the title and the link to cite: the page on the public wiki, where a `README.md` is the index of its folder (`.../aws-iam-privesc/`), or the GitHub source for a page the wiki does not publish. Footnote links are not shown.
-- `outlineOnly` is the cheap first read for a long page: a median of 688 characters, and nine pages in ten under 1,382, against a median page of about 10,800 characters in the main book and 7,100 in the Cloud book ([what a read costs](development.md#what-a-read-costs)). Each heading carries the length of its section, and a heading whose section is mostly subsections says so (`24,716 chars in 19 subsections`).
+- `outlineOnly` is the cheap first read for a long page: a median of 686 characters, and nine pages in ten under 1,368, against a median page of about 10,800 characters in the main book and 7,100 in the Cloud book ([what a read costs](development.md#what-a-read-costs)). Each heading carries the length of its section, and a heading whose section is mostly subsections says so (`24,716 chars in 19 subsections`).
 - Without `section`, returns the whole page in slices of up to 20,000 characters. A cut is moved back to the end of a line and before a code block, as long as that leaves 2,000 characters, so a command comes whole unless its block fills nearly a whole slice. A slice that is cut appends the heading outline and ends with `offset=<n>` for the rest. A long section without subsections is read the same way.
 - A path is matched as it is, then as the whole ending of a path (with or without `.md`), then as a piece that exactly one page has. A piece that several pages have is not read as one of them: `"kerberos"`, which lies in six paths, returns an error that lists them, and a piece that lies in at least half of the paths (`"e"`) returns only how common it is.
 - Content is cleaned at index time outside code blocks, and nothing inside a code block is touched ([architecture.md](architecture.md#markdown-cleaning)), with one exception: a block or an inline snippet that antivirus software flags is a note with the page's link, standing where the text was ([architecture.md](architecture.md#what-antivirus-software-flags)).
@@ -91,7 +91,7 @@ For Kubernetes, write one grant per entry as `verb resource[.group][/subresource
 **What it answers from** ([architecture.md](architecture.md#permission-data)):
 
 - The book's rated list for the cloud, 51,928 permissions rated `critical`, `high`, `medium` or `low`; a permission not on the list is `not rated`. A wildcard is matched against the whole list and summarised.
-- The book's combination rules: one is held when every permission in it is held.
+- The book's combination rules: one is held when every permission in it is held. The book lists one of them twice (`s3:GetObject` among the combinations AWS rates high); the index holds it once.
 - The book's escalation catalog, 685 techniques: every technique whose required permissions are all held, each with the page section that explains it. Techniques of a service the held permissions belong to come first, then those that use more of them.
 - Sections of the Cloud book whose heading names a held permission (`Microsoft.Authorization/roleAssignments/write`, `iam:PassRole (+ a compute service)`), because the catalog does not cover everything the book describes.
 - For Kubernetes, the book's 68 rules: the first rule a grant matches gives its rating.
@@ -102,7 +102,7 @@ For Kubernetes, write one grant per entry as `verb resource[.group][/subresource
 
 - `risk[]`: `permission`, `severity`, and `note` (what a wildcard matches, or the rule a Kubernetes grant trips). A permission given twice is rated once.
 - `combinations[]`: `severity`, `permissions`. The 25 most severe at most; `combinationsTotal` says how many are held.
-- `escalation[]`: `id`, `service`, `title`, `summary`, `severity`, `confidence`, `needs`, `gains`, `conditions`, `blockers`, `mitigation`, `page`, `section`. `page` and `section` are the arguments for `hacktricks_get_page`.
+- `escalation[]`: `id`, `service`, `title`, `summary`, `severity`, `confidence`, `needs`, `gains`, `conditions`, `blockers`, `mitigation`, `page`, `section`. `page` and `section` are the arguments for `hacktricks_get_page`. A `section` names its heading exactly, as the page tool matches headings, so the call returns that section and not the first heading that contains it.
 - `escalationTotal`, `combinationsTotal`, `notEvaluated`, `sections[]` (`permission`, `page`, `heading`).
 
 A call returns about 1,000 to 3,000 characters when a few techniques apply and about 19,000 for a permission such as `iam:PassRole` that enables dozens. The size follows `limit`: `*` returns 26,653 characters with the default 20 techniques and about 100,000 with 100.
