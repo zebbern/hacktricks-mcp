@@ -1,12 +1,12 @@
 {
-  "schema": 10,
+  "schema": 11,
   "books": {
-    "hacktricks": "8071290b1c0ac7a9503a69f0f948786f27409e86",
-    "hacktricks-cloud": "9c25224521cd30cdf257bd9991a4fa9f6fcb95d6"
+    "hacktricks": "439b5fc66ccd1402bb2a4380938486094de67307",
+    "hacktricks-cloud": "d0752bdb39c81abac73a3d1b31c9de417dd9ab1f"
   },
   "collections": {
     "payloads-all-the-things": "08ea40e77db3f42ef8f20c65196f3936a19b6c86",
-    "seclists": "ba0ab4140247b1a1d31bd829053fe70df2d40bbd",
+    "seclists": "16f750cd4548d4508bab061f474cda9a63da00f6",
     "internal-all-the-things": "203bb0c0b290bf7c9158c32d43523b8d66f292c1"
   }
 }
