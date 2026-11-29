@@ -23,6 +23,7 @@ import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { BOOKS, sourceUrl, wikiUrl, type Book } from "../src/books.js";
+import { assertFlaggedFound, flaggedTexts, noteFlaggedFound, withoutFlaggedTexts } from "../src/antivirus.js";
 import { INDEX_SCHEMA, createDb, insertPage, insertPermissionData } from "../src/db.js";
 import { cleanMarkdown, codeBlocks, extractOutline, normalizeLineEndings, pageTitle } from "../src/markdown.js";
 import {
@@ -158,6 +159,9 @@ function indexBook(book: Book, srcDir: string, db: DatabaseSync): { tree: TocNod
     if (/\(former URL\)\s*$/i.test(title) && content.length < REDIRECT_MAX_CHARS) continue;
     const taken = takenByCleaning(raw, content);
     if (taken.length > 0) damaged.push(`${rel}: ${taken.join(", ")}`);
+    // A block or a snippet antivirus software flags becomes a note with the page's link (src/antivirus.ts).
+    const held = withoutFlaggedTexts(content, metaEntry ? wikiUrl(book, rel) : sourceUrl(book, rel), flaggedTexts(book.id, rel));
+    noteFlaggedFound(held.found);
     insertPage(db, {
       book: book.id,
       path: rel,
@@ -166,8 +170,8 @@ function indexBook(book: Book, srcDir: string, db: DatabaseSync): { tree: TocNod
       url: sourceUrl(book, rel),
       // Only the pages the table of contents lists are published on the wiki.
       wiki: metaEntry ? wikiUrl(book, rel) : "",
-      outline: JSON.stringify(extractOutline(content)),
-      content,
+      outline: JSON.stringify(extractOutline(held.content)),
+      content: held.content,
     });
     indexed.add(rel);
   }
@@ -252,6 +256,8 @@ async function main() {
     const payloads = await indexPayloadSources(db, collections, takenByCleaning);
     damaged.push(...payloads.damaged);
     db.close();
+    // Every text src/antivirus.ts lists has to be found where it is listed.
+    assertFlaggedFound();
     // An index that lost more than scaffolding is not written at all.
     if (damaged.length > 0) {
       throw new Error(`Cleaning took more than scaffolding out of ${damaged.length} page(s); see src/markdown.ts:\n  ${damaged.slice(0, 12).join("\n  ")}`);

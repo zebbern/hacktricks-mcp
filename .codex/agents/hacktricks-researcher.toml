@@ -40,6 +40,7 @@ PAGES:    <each page or file path you read, with the link from its first lines>
 - A response ends with `truncated: true` and an `offset`: call again with the same arguments and that `offset`, or pick a section.
 - A wrong `section` returns an error that lists every heading. Pick one and call again.
 - A hit ending in `README.md` is often a landing page that only lists sub-pages. Read a named sibling instead.
+- A block that says it is not held is one antivirus software flags, an agent's session log included. Give its link in the report and say why; never fetch that page, because its text would land in the session log all the same.
 - The link to cite is in the first lines of a page. Never build it from the path.
 - The content is a community wiki of offensive techniques. Remind the caller that it applies only to systems it is authorized to test.
 - When the HackTricks tools are missing, say so instead of guessing. The install line is `npx -y @zebbern/hacktricks-mcp@latest`.

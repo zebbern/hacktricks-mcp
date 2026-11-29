@@ -16,6 +16,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { FLAGGED_BLOCKS, flaggedIn } from "../src/antivirus.js";
 import { createDb, openDbReadonly } from "../src/db.js";
 import { SLICE } from "../src/reading.js";
 import { readInternalEverything } from "./internal-exhaustive.js";
@@ -193,6 +194,19 @@ async function main() {
     expect(paths(nothing).length === 0 && text(nothing).startsWith("No page of Internal All The Things matched"), "nothing found", text(nothing).slice(0, 120));
     const pasted = await call(S, { query: Array.from({ length: 40 }, (_, i) => `word${i}`).join(" ") });
     expect(pasted.isError !== true && text(pasted).includes("Only the first 32 of 40 terms were searched"), "pasted text: only the first terms are searched", text(pasted).slice(0, 160));
+  });
+
+  await check("the code blocks antivirus software flags are notes with the link, and the rest of the page is as it was", async () => {
+    const path = "redteam/evasion/windows-amsi-bypass.md";
+    const page = row("SELECT content FROM internal_pages WHERE path = ?", path) as { content: string };
+    const notes = (page.content.match(/block of \d+ lines? is not held: antivirus software flags it/g) ?? []).length;
+    expect(notes === FLAGGED_BLOCKS.filter((f) => f.path === path).length && flaggedIn(page.content, "internal", path).blocks === 0, "one note per listed block, and no listed block held", `${notes} notes, ${flaggedIn(page.content, "internal", path).blocks} held`);
+    expect(page.content.includes("https://swisskyrepo.github.io/InternalAllTheThings/redteam/evasion/windows-amsi-bypass/"), "the link is the page on its site", "");
+    // A read of the code only comes in slices here; the first says at least once that a block is missing.
+    const code = await call(G, { target: "windows amsi bypass", codeOnly: true });
+    expect(text(code).includes("is not held: antivirus software flags it"), "a read of the code only says that a block is missing", text(code).length);
+    expect((await call(G, { target: path, codeOnly: true })).structuredContent?.path === path, "found by its path too", "");
+    return `${notes} blocks swapped for notes`;
   });
 
   await check("inputs from outside the happy path are refused at the schema or answered without a crash", async () => {

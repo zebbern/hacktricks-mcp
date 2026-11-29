@@ -15,6 +15,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { createHash } from "node:crypto";
+import { flaggedIn, withoutFlaggedTexts } from "../src/antivirus.js";
 import { INDEX_SCHEMA } from "../src/db.js";
 import { cleanMarkdown, codeBlocks, extractCodeBlocks, extractOutline, extractSection, findHeading, withoutFootnotes } from "../src/markdown.js";
 import { startupIndex } from "../src/refresh.js";
@@ -261,6 +263,26 @@ await client.listTools();
   // lines on the whole page, code blocks included. First on a page with every
   // construct, then on the built index. Last, the guard that stops the sync
   // when cleaning changes a code block in any way.
+  // A fenced block and an inline snippet that antivirus software flags are
+  // swapped for notes with the page's link, and nothing else on the page moves
+  // (src/antivirus.ts). The built index is checked by the other smoke tests.
+  await check("a block and a snippet antivirus software flags become notes with the link, and the rest of the page stays as it is", async () => {
+    const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+    const link = "https://example.test/page";
+    const page = ["# Upload", "", "Keep `a` and swap `b`.", "", "```bash", "listed", "```", "", "## Elsewhere", "", "```python", "x = 1", "```"].join("\n");
+    const none = { blocks: new Set<string>(), spans: new Set<string>() };
+    expect(withoutFlaggedTexts(page, link, none).content === page, "a page with nothing listed stays as it is", "");
+    const missing = withoutFlaggedTexts(page, link, { blocks: new Set([sha("no such block")]), spans: none.spans });
+    expect(missing.content === page && missing.found.length === 0, "a listed text the page does not hold is not missed silently: the page stays and nothing is found", String(missing.found.length));
+    const swapped = withoutFlaggedTexts(page, link, { blocks: new Set([sha("```bash\nlisted\n```")]), spans: new Set([sha("b")]) });
+    const content = swapped.content;
+    expect(swapped.found.length === 2 && !content.includes("listed") && !content.includes("`b`") && content.includes("Keep `a`") && content.includes("x = 1"), "only the listed texts go", String(swapped.found.length));
+    expect((content.match(/https:\/\/example\.test\/page/g) ?? []).length === 2 && content.includes('section "Upload"') && !content.includes('section "Elsewhere"'), "each note carries the link and names the section it stands in", "");
+    expect(codeBlocks(content.split("\n")).length === 2 && extractCodeBlocks(content)[0]?.code.startsWith("[A bash block of 1 line is not held"), "the note is a fenced block, so a read of the code only shows that a block is missing", extractCodeBlocks(content).map((b) => b.code.slice(0, 30)).join(" | "));
+    expect(extractOutline(content).map((h) => h.text).join("|") === "Upload|Elsewhere", "the outline is the same", extractOutline(content).map((h) => h.text).join("|"));
+    expect(flaggedIn(content, "hacktricks", "pentesting-web/file-upload/README.md").spans === 0, "nothing of a page's list is left in it", "");
+  });
+
   await check("the cleaner keeps payloads, warnings and tab labels, stores code as written, and removes only scaffolding", async () => {
     const page = [
       "{{#include ../banners/hacktricks-training.md}}",

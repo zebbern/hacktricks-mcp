@@ -224,6 +224,20 @@ Every harness lists the tools before it calls one, and a new one should too. The
 
 To add a check, put it in a `check(...)` block in `scripts/smoke-edge.ts`, `scripts/smoke-payloads.ts` or `scripts/smoke-internal.ts`. Assert on what the answer says, not on counts that a new index would change.
 
+## The antivirus list
+
+`src/antivirus.ts` names the blocks, snippets and files that Windows Defender flagged ([architecture.md](architecture.md#what-antivirus-software-flags)), each by the SHA-256 of what the index would store. Two things keep it honest. The sync stops with the hashes it did not find when upstream has changed a listed text: measure that page again before the index is written. And the list says nothing about texts it has never seen, so measure again when a host's log is flagged, or before a release if you want the list current.
+
+Measuring needs Windows with Defender, and it is report-only throughout:
+
+1. Write every held text the way an agent host logs a tool result: one JSON line per text, with the tool's answer JSON-escaped. Defender flags that form, and not always the plain file.
+2. Scan folders of forty with `MpCmdRun.exe -Scan -ScanType 3 -File <folder> -DisableRemediation`, and read the threats and files from its output. One folder of thousands under-reports: it missed a page that a folder of forty showed.
+3. A page that is flagged is halved, in line order, until the parts that are flagged stand alone; a block is then hashed with its fences, a snippet without its backticks. Two things mislead here. The same block is flagged in one scan and not in another when it is scanned on its own, so start from the whole page. And a detection can need two blocks together, so a block that is harmless on its own is part of the list.
+4. Add the hashes, run `npm run sync`, and scan everything again in folders of forty and of ten. Done when nothing is flagged.
+5. Delete the files you wrote at once: Defender lists what a report-only scan saw as an active threat until they are gone.
+
+The four smoke files check the rule three ways: on a synthetic page in `scripts/smoke-edge.ts`, and on the built index in each of the others, where a listed block must be a note with the link and no listed text may be held.
+
 ## Releasing to npm
 
 The package name is `@zebbern/hacktricks-mcp` (the unscoped name is taken by an unrelated project).

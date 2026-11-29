@@ -28,6 +28,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { t as listTar } from "tar";
 import { downloadBuffer } from "./download.js";
 import { cleanMarkdown, extractOutline, normalizeLineEndings, pageTitle } from "../src/markdown.js";
+import { flaggedTexts, isFlaggedFile, noteFlaggedFound, withoutFlaggedTexts } from "../src/antivirus.js";
 import { INTERNAL, internalSiteUrl, internalSourceUrl } from "../src/internal.js";
 import { insertInternalPages, type InternalPageRow } from "../src/internal-db.js";
 import {
@@ -201,22 +202,26 @@ function rowsOf(
       if (/Content of this page has been moved to \[InternalAllTheThings/i.test(content.slice(0, 400))) continue;
       const taken = guard(entry.markdown, content);
       if (taken.length > 0) damaged.push(`${source.id}: ${entry.path}: ${taken.join(", ")}`);
+      // A block antivirus software flags becomes a note with the page's link (src/antivirus.ts).
+      const url = payloadFileUrl(source, sha, entry.path);
+      const held = withoutFlaggedTexts(content, url, flaggedTexts(source.id, entry.path));
+      noteFlaggedFound(held.found);
       pages.push({
         source_id: source.id,
         path: entry.path,
         // A README without a heading is named after its folder.
-        title: pageTitle(content, isReadme(entry.path) ? `README of ${folderOf(entry.path)}` : path.basename(entry.path, ".md")),
+        title: pageTitle(held.content, isReadme(entry.path) ? `README of ${folderOf(entry.path)}` : path.basename(entry.path, ".md")),
         topic: folderOf(entry.path),
-        summary: describe(content),
-        outline: JSON.stringify(extractOutline(content)),
-        content,
-        url: payloadFileUrl(source, sha, entry.path),
+        summary: describe(held.content),
+        outline: JSON.stringify(extractOutline(held.content)),
+        content: held.content,
+        url,
       });
       continue;
     }
-    // A file that was read is what its content is, unless it is the antivirus test file or a program that runs on a server as it is: those, like every file that is only listed, are known by their name.
+    // A file that was read is what its content is, unless it is the antivirus test file, a program that runs on a server as it is, or a file antivirus software flags: those, like every file that is only listed, are known by their name.
     const read = entry.buffer ? fileText(entry.buffer) : null;
-    const text = read !== null && !isAntivirusTest(read) && !isServerProgram(entry.path) ? read : null;
+    const text = read !== null && !isAntivirusTest(read) && !isServerProgram(entry.path) && !isFlaggedFile(entry.path) ? read : null;
     const kind: FileKind = entry.buffer ? kindOfText(text) : kindOfListed(entry.path);
     files.push({
       source_id: source.id,
@@ -271,14 +276,17 @@ async function indexInternal(db: DatabaseSync, sha: string, guard: (raw: string,
     if (content.length < 40) continue; // skip stubs
     const taken = guard(raw, content);
     if (taken.length > 0) damaged.push(`${INTERNAL.id}: ${pagePath}: ${taken.join(", ")}`);
+    // A block antivirus software flags becomes a note with the page's link (src/antivirus.ts).
+    const held = withoutFlaggedTexts(content, internalSiteUrl(pagePath), flaggedTexts(INTERNAL.id, pagePath));
+    noteFlaggedFound(held.found);
     pages.push({
       path: pagePath,
-      title: pageTitle(content, path.basename(pagePath, ".md")),
+      title: pageTitle(held.content, path.basename(pagePath, ".md")),
       area: pagePath.split("/")[0],
       folder: folderOf(pagePath),
-      summary: describe(content),
-      outline: JSON.stringify(extractOutline(content)),
-      content,
+      summary: describe(held.content),
+      outline: JSON.stringify(extractOutline(held.content)),
+      content: held.content,
       url: internalSiteUrl(pagePath),
       source: internalSourceUrl(sha, pagePath),
     });

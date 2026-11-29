@@ -14,6 +14,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { flaggedIn } from "../src/antivirus.js";
 import { createDb, openDbReadonly } from "../src/db.js";
 import { readEverything } from "./payload-exhaustive.js";
 import { scratchCache } from "./scratch-cache.js";
@@ -186,6 +187,19 @@ async function main() {
     // The antivirus test file is listed with its link and never held.
     const every = db.prepare("SELECT count(*) AS n FROM payload_files WHERE content LIKE '%EICAR-STANDARD-ANTIVIRUS-TEST-FILE%'").get() as { n: number };
     expect(every.n === 0 && row("SELECT kind FROM payload_files WHERE path = 'Upload Insecure Files/EICAR/eicar.txt'")?.kind === "download", "the antivirus test file", every.n);
+  });
+
+  await check("a file antivirus software flags is listed with its link, and a block it flags on a page is a note with the link", async () => {
+    const file = await call(G, { target: "File Inclusion/Files/phpinfolfi.py" });
+    expect(file.structuredContent.kind === "download" && file.structuredContent.content === undefined, "the file is listed, not held", JSON.stringify(file.structuredContent?.kind));
+    expect(text(file).includes("Text file that antivirus software flags") && text(file).includes("Download: https://raw.githubusercontent.com/swisskyrepo/PayloadsAllTheThings/"), "named as what it is, with its link", text(file).slice(0, 160));
+    const pagePath = "SQL Injection/MySQL Injection.md";
+    const page = row("SELECT content FROM payload_pages WHERE path = ?", pagePath) as { content: string };
+    const notes = (page.content.match(/block of \d+ lines? is not held: antivirus software flags it/g) ?? []).length;
+    expect(notes === 1 && flaggedIn(page.content, "payloads", pagePath).blocks === 0 && page.content.includes("/PayloadsAllTheThings/blob/"), "one block of the page is a note with its link, and no listed block is held", `${notes} notes, ${flaggedIn(page.content, "payloads", pagePath).blocks} held`);
+    const code = await call(G, { target: pagePath, codeOnly: true });
+    expect(text(code).includes("is not held: antivirus software flags it"), "a read of the code only says that a block is missing", "");
+    return "one file, one block";
   });
 
   await check("a link to a file is a target, and so is a path with the collection's own name in front", async () => {

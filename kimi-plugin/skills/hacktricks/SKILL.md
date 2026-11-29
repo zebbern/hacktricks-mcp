@@ -62,6 +62,7 @@ Internal All The Things holds cheatsheets and playbooks: shells, PowerShell and 
 - A response that comes back cut (`truncated: true`) ends with `offset=<n>` and, for a whole page, its outline. Pick a heading and call again with `section`. When the section itself is cut, call again with the same `section` and that `offset`, and repeat until nothing is cut.
 - `section` takes a heading with exactly that text first, so copy the heading from the outline as it is printed; marks and extra spaces do not count. A wrong guess costs little, because the error lists every heading, and the answer says when several sections share the name.
 - A hit ending in `README.md` is often a landing page that only lists sub-pages. When a named sibling is in the results (`lxd-privilege-escalation.md`), read that instead.
+- A block or a snippet that says it is not held is one antivirus software flags, an agent's session log included. Give the user its link to read in a browser and say why. Do not fetch that page into this conversation: its text would land in the session log all the same.
 
 ## Answer
 

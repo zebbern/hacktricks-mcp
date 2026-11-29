@@ -186,6 +186,12 @@ async function main() {
   if (!(badGrant as any).isError || !text(badGrant).includes("verb resource")) throw new Error("a grant that is not written as expected was accepted");
   console.log("cloud permissions OK");
 
+  // A snippet antivirus software flags is a note with the page's link, where the snippet stood (src/antivirus.ts).
+  const upload = text(await client.callTool({ name: "hacktricks_get_page", arguments: { path: "pentesting-web/file-upload/README.md" } }));
+  const notes = upload.match(/\[code not held: antivirus software flags it/g) ?? [];
+  if (notes.length !== 1 || !upload.includes("https://hacktricks.wiki/en/pentesting-web/file-upload/")) throw new Error(`the snippet antivirus software flags is not one note with the link: ${notes.length} notes`);
+  console.log("antivirus note OK");
+
   await client.close();
   console.log("Smoke test passed");
 }

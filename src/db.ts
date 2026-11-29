@@ -35,11 +35,11 @@ export interface SearchHit {
  * Layout of the index files in data/. Bump it when a rebuild must reach every
  * index although upstream has not moved: a layout change, or a change in how
  * the indexer turns pages into rows (this file, src/toc.ts, src/markdown.ts,
- * src/permissions.ts, src/payloads.ts, src/internal.ts).
+ * src/permissions.ts, src/payloads.ts, src/internal.ts, src/antivirus.ts).
  * The sync script then rebuilds, and a server ignores indexes built for another
  * number (src/refresh.ts).
  */
-export const INDEX_SCHEMA = 9;
+export const INDEX_SCHEMA = 10;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS pages (

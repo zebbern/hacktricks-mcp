@@ -157,13 +157,19 @@ CREATE TABLE internal_pages (
 
 ## What antivirus software flags
 
-Measured on 2026-11-29 with Windows Defender's report-only scan (`MpCmdRun -Scan -ScanType 3 -DisableRemediation`), which lists what it would flag and changes nothing. Definitions change daily, and another scanner flags other texts.
+Windows Defender (definitions of 2026-11-29) flags some texts of the collections wherever they land in a file it scans, an agent host's session log included, and then quarantines that file: an agent that reads such a text loses the answer, and the host its record of the session. A webshell is one (see [Payload collections](#payload-collections)). So are a few blocks inside pages that are otherwise fine, two inline snippets of one line each, and one helper script.
 
-- **The index file is not flagged**, so the package installs and the server runs with Defender on.
-- **As plain files on disk**: 4 of the 167 pages of Internal All The Things (the reverse shell, bind shell and PowerShell cheatsheets, and the AMSI bypass page), 5 of the 314 held texts of the payload collections (three payload files, an LFI helper script, an ImageTragick payload and an XSS payload list, and two pages that show PHP snippets) and 1 HackTricks page. Before the webshell rule it was 39 of 275 text files of the payload collections.
-- **As a logged tool result**, the form that matters, because an agent host writes what a tool returns into its session log: 6 of the 3,434 texts the index holds. Three are pages of Internal All The Things (`redteam/evasion/windows-amsi-bypass.md`, `cheatsheets/shell-bind-cheatsheet.md`, `redteam/evasion/windows-defenses.md`) and three were there before (`pentesting-web/file-upload/README.md` of HackTricks, `SQL Injection/MySQL Injection.md` and `File Inclusion/Files/phpinfolfi.py` of Payloads All The Things). On Windows with Defender on, an agent that reads one of them can have its host's session log flagged.
+**The rule** (`src/antivirus.ts`): what it flags is a link, never text.
 
-None of the six is a webshell; each is a page or a file that documents a technique among others, so they are held as the rest is and the README says so. The skill tells agents to say when they hand over a file that antivirus software flags.
+- A file it flags is listed with its download link and never held, as a webshell is.
+- A fenced block or an inline snippet it flags is swapped at index time for a note that stands where the text was. The note says why the text is missing, names the section, carries the page's link, and asks the agent to hand the link to the user instead of fetching the page, which would put the text into the log all the same. A block's note is fenced too, so that a read of the code only shows that a block is missing. Everything else on the page is as upstream wrote it.
+- The list names each text by the SHA-256 of what the index would store (a block with its fences, a snippet without its backticks), so no flagged text stands in this repository or in the package. The sync stops when a listed text is no longer found ([development.md](development.md#the-antivirus-list)).
+
+It holds 18 blocks on 7 pages (3 of Internal All The Things, 2 of Payloads All The Things and 2 of HackTricks), 2 snippets and 1 file.
+
+**How it was measured.** Each held text is written the way an agent host logs a tool result, one file each, and scanned with Defender's report-only mode (`MpCmdRun -Scan -ScanType 3 -DisableRemediation`), which lists what it would flag and changes nothing. In folders of forty at a time: one folder of thousands under-reports, and it had missed a page. A page that was still flagged is halved until the parts that are stand alone. Two pages are flagged only by combination, so a block that is harmless on its own (listing the AMSI providers) is listed with the one it belongs to. With the list applied, Defender flags none of the 3,433 held texts, in folders of forty and of ten, and not the index file either.
+
+The list is one scanner's definitions of one day. Another scanner, or a later definition, may flag other texts; [development.md](development.md#the-antivirus-list) says how to measure again.
 
 ## Markdown cleaning
 
@@ -175,7 +181,7 @@ None of the six is a webshell; each is a page or a file that documents a techniq
 4. An include of the training banner and the `{{#ref}}` and `{{#endref}}` markers are removed wherever they stand, which leaves the reference they wrap. A heading left without text is dropped.
 5. Trailing spaces and runs of three or more blank lines.
 
-The sync script compares each raw page with its cleaned copy and refuses to write an index when cleaning took a heading outside code, a code fence or a line of prose holding a template expression, or changed a code block in any way, its fences included.
+The sync script compares each raw page with its cleaned copy and refuses to write an index when cleaning took a heading outside code, a code fence or a line of prose holding a template expression, or changed a code block in any way, its fences included. The comparison runs before the antivirus list is applied, which is the one step that swaps a block for a note.
 
 ## Database schema
 
@@ -319,6 +325,7 @@ Five evals run in CI, in the sync workflow and in the release workflow, and all 
 - **A dedicated check for cloud permissions over search**: the rating of each permission and the techniques they enable are in structured files that the wiki pages only embed.
 - **The payload collections beside the books, with tools of their own**: a caller who asks for a HackTricks page gets HackTricks pages. A technique or folder an agent can name is a lookup (`payloads_get`), which reached the target for 46 of 46 needs against 44 for a search with the same name; a need it cannot name is a search. No tool takes a question: the store answers what it is asked for by name, path or term, and the agent decides what to ask for.
 - **A webshell listed with its link and never held, in both collections**: antivirus software flags its text wherever that lands in a file, an agent host's session log included, and one download serves as well for a whole program.
+- **A block or a snippet that antivirus software flags is a note with the link, never text**: the same reason, at the size of a block, so that a page stays usable and nothing a scanner flags reaches a session log through a tool ([What antivirus software flags](#what-antivirus-software-flags)).
 - **Internal All The Things beside the books, with tools of its own**, for the same reason as the payload collections. A search is the front door there, where the payload rule starts with a lookup by name: the lookup reads a page whole and reached it for 90 of 92 needs at about 8,400 characters, the search for 92 of 92 at about 1,000.
 - **Line endings normalised for every page**: most of Internal All The Things ends its lines with CRLF, which cost a page every one of its code blocks.
 - **SecLists listed and not held**: its files are lists to hand to a tool, made to be downloaded. Listing it with path, size and link takes one API call instead of a download of nearly two gigabytes.

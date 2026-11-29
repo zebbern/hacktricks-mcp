@@ -30,6 +30,8 @@ Index-only releases use the same command: `sync.yml` runs it whenever the index 
 
 When a change alters what the indexer writes, bump `INDEX_SCHEMA` in `src/db.ts` ([docs/architecture.md](docs/architecture.md#data-files)).
 
+A code block is stored as upstream wrote it, with one exception: the blocks, snippets and files named in `src/antivirus.ts`, which antivirus software flags, are notes with a link instead. The sync stops when a listed text is no longer found; measure the page again then ([docs/development.md](docs/development.md#the-antivirus-list)). Never put a flagged text itself into this repository, not even in a comment or a test: name it by its hash.
+
 ### 4. Quality is gated
 
 Any change to `src/db.ts` (ranking, aliases), `src/markdown.ts` (cleaning), `src/permissions.ts`, `src/kubernetes-rbac.ts` or `src/permission-check.ts` (the permissions check) must keep all three HackTricks gates green: `npm run eval`, `npm run eval:workflow` and `npm run eval:permissions`; a change to `src/payloads.ts`, `src/payloads-db.ts` or `src/payloads-tools.ts` must keep `npm run eval:payloads` green; a change to `src/internal.ts`, `src/internal-db.ts` or `src/internal-tools.ts` must keep `npm run eval:internal` green ([what each proves](docs/development.md#evaluating-quality)). If a legitimate change breaks a fixture or a scenario, discuss in the PR whether the test or the code is wrong, then update `tests/` deliberately, never to just make CI green. Look a fixture's expected answer up in the source rather than copying it from the tool.

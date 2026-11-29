@@ -32,6 +32,7 @@ import {
 } from "./payloads-db.js";
 import { PAYLOAD_SOURCES, isServerProgram, nameKey, payloadFolderUrl, payloadLink, sizeOf, type FileKind } from "./payloads.js";
 import type { PayloadSource } from "./payloads.js";
+import { isFlaggedFile } from "./antivirus.js";
 import { endOfSlice, outlineLines, printCodeBlock, shown } from "./reading.js";
 import type { Index } from "./refresh.js";
 
@@ -56,11 +57,13 @@ const CANDIDATES_SHOWN = 8;
 const NO_PAYLOADS =
   "This index has no payload collections: it was built by a version before 0.4.0. Update the package (npx -y @zebbern/hacktricks-mcp@latest), or run npm run sync and restart the server.";
 
-/** What a file whose text the index does not hold is, from its name. */
-function whatItIs(name: string): string {
-  const ext = name.split(".").pop()!.toLowerCase();
+/** What a file whose text the index does not hold is, from its path. */
+function whatItIs(target: string): string {
+  const ext = target.split(".").pop()!.toLowerCase();
   // A shell or a page of server-side code: it is downloaded, not read.
-  if (isServerProgram(name)) return "Server program";
+  if (isServerProgram(target)) return "Server program";
+  // Its text is flagged by antivirus software wherever it lands in a file, so it is downloaded and not read (src/antivirus.ts).
+  if (isFlaggedFile(target)) return "Text file that antivirus software flags";
   if (["png", "jpg", "jpeg", "gif", "bmp", "webp", "ico", "svgz", "tif", "tiff"].includes(ext)) return "Image";
   if (["mp4", "avi", "mov", "mkv", "webm", "mp3", "wav", "swf", "flv"].includes(ext)) return "Media";
   if (["zip", "gz", "tgz", "tar", "7z", "rar", "bz2", "xz", "jar", "war"].includes(ext)) return "Archive";
@@ -313,7 +316,7 @@ function readFile(file: PayloadFileRow, offset: number): Answer {
     const lines = file.lines ? `, ${count(file.lines)} lines` : "";
     const text =
       `File: ${file.path}\n` +
-      `${file.kind === "wordlist" ? "Wordlist" : whatItIs(file.name)}, ${sizeOf(file.bytes)}${lines}.${where}\n` +
+      `${file.kind === "wordlist" ? "Wordlist" : whatItIs(file.path)}, ${sizeOf(file.bytes)}${lines}.${where}\n` +
       `Download: ${file.raw_url}` +
       (file.preview ? `\nFirst lines:\n${file.preview.split("\n").map((line) => `  ${line}`).join("\n")}` : "");
     return { text, structured: { kind: file.kind, ...facts, ...(file.lines ? { lines: file.lines } : {}) } };
