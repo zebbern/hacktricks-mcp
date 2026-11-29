@@ -8,7 +8,7 @@ Local setup, testing and releasing. Pipeline internals are in [architecture.md](
 git clone https://github.com/zebbern/hacktricks-mcp.git
 cd hacktricks-mcp
 npm install
-npm run sync     # build the index from the two books and the two payload collections; it needs the network
+npm run sync     # build the index from the two books, the two payload collections and Internal All The Things; it needs the network
 ```
 
 Requires Node.js 22.13 or newer. The index is not in git ([architecture.md](architecture.md#design-choices-and-why)), so without the last line there is nothing to serve or test. Without `GITHUB_TOKEN` in the environment, the sync lists the files of SecLists as one of GitHub's 60 anonymous API requests an hour.
@@ -17,31 +17,33 @@ Requires Node.js 22.13 or newer. The index is not in git ([architecture.md](arch
 
 | Command | What it does |
 |---|---|
-| `npm run sync` | Fetch both upstream books and both payload collections (if changed) and rebuild `data/` |
+| `npm run sync` | Fetch both upstream books, both payload collections and Internal All The Things (if changed) and rebuild `data/` |
 | `npm run build` | Compile TypeScript to `dist/` |
 | `npm run eval` | Keyword gate: fixtures from `tests/queries.json` |
 | `npm run eval:workflow` | Agent gate: whether the skill's route finds the page for every scenario question (build first) |
 | `npm run eval:permissions` | Permissions gate: the permissions check against the whole catalog and against hand-checked cases |
 | `npm run eval:payloads` | Payload lookup gate: whether the skill's route reaches the file or page of every payload need (build first) |
+| `npm run eval:internal` | Internal lookup gate: whether the skill's route reaches the page of every need the cheatsheets answer (build first) |
 | `npm run verify:payloads` | Read every page, file and topic of the payload collections back through the tools and compare with the index (build first) |
+| `npm run verify:internal` | Read every page of Internal All The Things back through the tools and compare with the index (build first) |
 | `npm run cost` | The characters that four reads return on the built index; the README quotes them (build first) |
-| `npm run smoke` | End-to-end MCP tests over stdio against the built server: the four HackTricks tools (`scripts/smoke.ts`), inputs from outside the happy path (`scripts/smoke-edge.ts`), then the three payload tools with a sample of what they hold read back (`scripts/smoke-payloads.ts`) |
+| `npm run smoke` | End-to-end MCP tests over stdio against the built server: the four HackTricks tools (`scripts/smoke.ts`), inputs from outside the happy path (`scripts/smoke-edge.ts`), the three payload tools with a sample of what they hold read back (`scripts/smoke-payloads.ts`), then the two internal tools the same way (`scripts/smoke-internal.ts`) |
 | `npm run smoke:refresh` | End-to-end test of the background index refresh (build first) |
-| `npm run sync:skills`, `npm run sync:agents` | Regenerate the mirrored copies of the skill and of the researcher; `--check` fails on drift ([agents.md](agents.md)) |
+| `npm run sync:skills`, `npm run sync:agents` | Regenerate the mirrored copies of the skill and of the researcher; `--check` fails on drift and, for the skill, on frontmatter the Agent Skills specification refuses ([agents.md](agents.md)) |
 | `npm start` | Run the built server on stdio |
 
-Typical loop after touching `src/db.ts`, `src/toc.ts`, `src/markdown.ts`, `src/permissions.ts`, `src/permission-check.ts`, `src/payloads.ts` or the indexer:
+Typical loop after touching `src/db.ts`, `src/toc.ts`, `src/markdown.ts`, `src/permissions.ts`, `src/permission-check.ts`, `src/payloads.ts`, `src/payloads-db.ts`, `src/internal.ts`, `src/internal-db.ts` or the indexer:
 
 ```bash
 rm data/hacktricks.db   # force a rebuild even if the upstream SHAs are unchanged
-npm run sync && npm run build && npm run eval && npm run eval:workflow && npm run eval:permissions && npm run eval:payloads && npm run smoke && npm run smoke:refresh
+npm run sync && npm run build && npm run eval && npm run eval:workflow && npm run eval:permissions && npm run eval:payloads && npm run eval:internal && npm run smoke && npm run smoke:refresh
 ```
 
 The sync skips the rebuild when `data/meta.json` carries the same upstream SHAs and the same `schema` as `INDEX_SCHEMA` in `src/db.ts`. Bump that constant when your change alters what the indexer writes ([architecture.md](architecture.md#data-files)); the loop above forces one rebuild by hand. The sync also refuses to write an index when cleaning took more than the scaffolding out of a page ([architecture.md](architecture.md#markdown-cleaning)); change `src/markdown.ts` and not that check.
 
 ## Evaluating quality
 
-Four evals, and all are gates. An agent has to find the page for nearly every question, whichever way the question is asked, the permissions check has to be faithful to the book, and a payload lookup has to reach the file for nearly every need; a change that lowers any of the numbers does not ship.
+Five evals, and all are gates. An agent has to find the page for nearly every question, whichever way the question is asked, the permissions check has to be faithful to the book, a payload lookup has to reach the file for nearly every need, and a lookup in the cheatsheets has to reach the page; a change that lowers any of the numbers does not ship.
 
 **`npm run eval` is the keyword gate.** The 42 fixtures in `tests/queries.json` are short keyword queries with one expected page each, 12 of them for the Cloud book. A query passes when an expected page is among the top 5. CI, the sync workflow and the release workflow fail below 80%, so keep it at 42/42. Add a fixture when you fix or change ranking behavior:
 
@@ -105,6 +107,27 @@ A fixture looks like this; `expect` holds paths, the best first, and a path endi
 { "id": "sqli-auth-bypass", "area": "web", "expect": ["SQL Injection/Intruder/Auth_Bypass.txt", "SQL Injection/Intruder/Auth_Bypass2.txt"], "named": "SQL Injection", "goal": "payload list to bypass a login form with sql injection" }
 ```
 
+**`npm run eval:internal` is the internal lookup gate.** `tests/internal.json` holds 92 needs with the pages of Internal All The Things that answer them, each written twice: `named` (the page's name, or words its title has) and `goal` (the need in the agent's words). The harness plays two steps against the built server: `internal_get` with the name, and `internal_search` with the need as written (`limit` 5). A need is reached when an answer is the page, or names it among its results or in a listing. The last route of each table is what the skill tells agents to do; the run fails when it reaches less than 90% of the needs, asked either way.
+
+```bash
+npm run build && npm run eval:internal        # tables
+npm run eval:internal -- --misses             # what the skill's route does not reach
+```
+
+Reference numbers, index at upstream `203bb0c`. Calls and characters are averages over the needs the route reached.
+
+| Route | Reached | Calls | Characters read |
+|---|---|---|---|
+| The need names the page: `internal_get` by name, which reads the page whole | 90 of 92 | 1.03 | 8,381 |
+| The same: `internal_search` with the name | 92 of 92 | 1.00 | 999 |
+| The need is described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,188 |
+
+The first of the five results is an expected page for 98% of the needs searched by name and for 97% searched as typed. A fixture looks like this:
+
+```json
+{ "id": "revshell", "area": "cheatsheets", "expect": ["cheatsheets/shell-reverse-cheatsheet.md"], "named": "reverse shell", "goal": "one liner reverse shells for bash python and powershell" }
+```
+
 To add a scenario, append to `tests/scenarios.json`:
 ```json
 {
@@ -141,6 +164,13 @@ For the payload lookup, measured on `tests/payloads.json`:
 - Tell a server-side program by the tags it holds (`<?php`, `<%`): that took the `.htaccess` bypass files, `web.config`, a list of command-injection payloads wrapped in PHP and the XSS lists (they hold an encoded `<`) along with the shells, 58 files against 51. A shell is told by its ending and by the word in its name.
 - Look for the name's letters in a topic's name: "SQL Injection" was called ambiguous with "NoSQL Injection". The words have to be whole.
 - Hold webshells as text: antivirus software flags their text wherever it lands in a file it scans. A live agent that read ten shells through the tool got nothing back, because the host's file for that output was quarantined, and Defender flagged the session's own log file. A link serves as well for a whole program ([architecture.md](architecture.md#payload-collections)).
+
+For the internal lookup, measured on `tests/internal.json`:
+
+- Leave the ranking to the full-text index's column weights, with the title weighted 10: the page titled *Read Only Domain Controller* came sixth for "extract credentials from a read only domain controller". Those weights multiply how often a term occurs in a column, and that saturates, so a weight of 10 is worth about two mentions in the body. The credit a title gets is figured out in code instead ([tools.md](tools.md#internal_search)).
+- How much that title credit counts, for a title that carries every term of the query: with 0 a search as typed reaches 89 of the 92 described needs and a search by name 91; with 1, 91 and 92; with 2, 92 and 92; with 4 and 8 the same as 2. It is 2.
+- Have the skill start with a lookup by name, as the payload rule does: 90 of 92 at about 8,400 characters, because such a lookup reads the page whole. The search reaches 92 of 92 for about 1,000, so the skill has agents search first.
+- Find an area only through the folders that lie under it: "cloud" and "redteam" hold no page directly, so a lookup by either name listed three titles that happen to contain the word. The smoke test caught it; an area is now found by its name, whatever lies under it.
 
 ## What a read costs
 
@@ -186,11 +216,13 @@ What it does not show: any server but this one, what its maintainer could make o
 
 ## Edge cases
 
-`npm run smoke` runs three end-to-end tests over stdio against the built server. `scripts/smoke.ts` calls the four HackTricks tools. `scripts/smoke-edge.ts` sends what an agent or a host can send by mistake or on purpose: a page path that names several pages, a permission or a path in a query, pasted text and oversized fields, permissions glued into one entry or malformed, a blank environment setting, an index that cannot be read and a Node.js that is too old. It also pins the cleaner's rules, the lookup of a section by its exact name, and that the index a server starts on leaves the package's files replaceable, which a server on Windows once did not. `scripts/smoke-payloads.ts` does the same for the three payload tools: the map, a lookup by name, path and link, the reads, both searches, ambiguous names, inputs from outside the happy path, an index without the payload tables, and a sample of everything the collections hold read back and compared with the index (`scripts/payload-exhaustive.ts`; `npm run verify:payloads` reads all of it). Every check is the answer to a defect an earlier release or this build had. The input rules they pin down are in [tools.md](tools.md#input-limits).
+`npm run smoke` runs four end-to-end tests over stdio against the built server. `scripts/smoke.ts` calls the four HackTricks tools. `scripts/smoke-edge.ts` sends what an agent or a host can send by mistake or on purpose: a page path that names several pages, a permission or a path in a query, pasted text and oversized fields, permissions glued into one entry or malformed, a blank environment setting, an index that cannot be read and a Node.js that is too old. It also pins the cleaner's rules, the lookup of a section by its exact name, and that the index a server starts on leaves the package's files replaceable, which a server on Windows once did not. `scripts/smoke-payloads.ts` does the same for the three payload tools: the map, a lookup by name, path and link, the reads, both searches, ambiguous names, inputs from outside the happy path, an index without the payload tables, and a sample of everything the collections hold read back and compared with the index (`scripts/payload-exhaustive.ts`; `npm run verify:payloads` reads all of it). `scripts/smoke-internal.ts` does it for the two internal tools, and adds that a page stored upstream with Windows line endings keeps its code blocks (`npm run verify:internal` reads all of it back). Every check is the answer to a defect an earlier release or this build had. The input rules they pin down are in [tools.md](tools.md#input-limits).
 
-None of the payload tests prints payload text, and new ones should not either: antivirus software flags a log file that holds it.
+None of the payload and internal tests prints page text, and new ones should not either: antivirus software flags a log file that holds it. On a failed check they print the first lines of an answer, cut short.
 
-To add a check, put it in a `check(...)` block in `scripts/smoke-edge.ts` or `scripts/smoke-payloads.ts`. Assert on what the answer says, not on counts that a new index would change.
+Every harness lists the tools before it calls one, and a new one should too. The SDK client validates a structured answer against the tool's output schema only for tools it has listed, as a host lists them. `internal_get` once answered with a key outside its schema; no harness had listed the tools, so every gate passed while each of its page answers would have been refused by a real host. The packed package, started with a client that lists, showed it.
+
+To add a check, put it in a `check(...)` block in `scripts/smoke-edge.ts`, `scripts/smoke-payloads.ts` or `scripts/smoke-internal.ts`. Assert on what the answer says, not on counts that a new index would change.
 
 ## Releasing to npm
 
@@ -209,7 +241,7 @@ Run `npm run sync` first, and commit `data/upstream.json` if it changed. The rel
 
 Index-only releases need no manual step: `sync.yml` runs the same two commands whenever the index changes ([architecture.md](architecture.md#sync-automation)). Bump by hand only for code changes.
 
-`release.yml` then rebuilds the index, runs the four gates and reads the payload collections back through the tools, creates the GitHub release with the three index files attached, publishes to npm through OIDC trusted publishing (no `NPM_TOKEN` anywhere), removes those files from every older release (a failed removal does not fail the release), and publishes `server.json` to the MCP registry in a second job ([agents.md](agents.md#mcp-registry)). The attached files are what a running server downloads ([architecture.md](architecture.md#runtime-index-refresh)). A run for a version that npm already has repeats nothing.
+`release.yml` then rebuilds the index, runs the five gates, reads the payload collections and Internal All The Things back through the tools, creates the GitHub release with the three index files attached, publishes to npm through OIDC trusted publishing (no `NPM_TOKEN` anywhere), removes those files from every older release (a failed removal does not fail the release), and publishes `server.json` to the MCP registry in a second job ([agents.md](agents.md#mcp-registry)). The attached files are what a running server downloads ([architecture.md](architecture.md#runtime-index-refresh)). A run for a version that npm already has repeats nothing.
 
 ### Before a release
 
@@ -231,9 +263,9 @@ The last command must print `hacktricks-mcp running on stdio` and exit 0. It pac
 
 Defined by `files` in `package.json`: `dist/`, `data/hacktricks.db`, `data/toc.json`, `data/meta.json`. The index inside the package is the one the release job builds from upstream when it releases, and every sync publishes a release, so users always get the freshest index that passed the gates.
 
-The index is 71 MB unpacked, 57 MB of it the two books' pages, 7 MB the permission data and 7 MB the payload collections, and makes the npm tarball 26 MB.
+The index is 74 MB unpacked, 57 MB of it the two books' pages, 7 MB the permission data, 7 MB the payload collections and 2 MB Internal All The Things, and makes the npm tarball 27 MB.
 
 ## CI
 
-- `ci.yml` on push/PR: typecheck, build, full index rebuild, keyword gate, agent gate, permissions gate, stdio smoke tests, refresh smoke test, payload lookup gate, and the payload collections read back through the tools.
+- `ci.yml` on push/PR: typecheck, build, full index rebuild, keyword gate, agent gate, permissions gate, payload lookup gate, internal lookup gate, stdio smoke tests, refresh smoke test, and the payload collections and Internal All The Things read back through the tools.
 - `sync.yml` every 3 days: index rebuild plus an automatic patch release, see [architecture.md](architecture.md#sync-automation).

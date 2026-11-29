@@ -1,6 +1,6 @@
 # Tool reference
 
-Parameters, limits and rules of the seven tools: four over the two HackTricks books and three over the payload collections beside them. All are read-only and answer from a local index; the only network use is a background check for a newer index ([architecture.md](architecture.md#runtime-index-refresh)), which never delays a call.
+Parameters, limits and rules of the nine tools: four over the two HackTricks books, three over the payload collections beside them, and two over Internal All The Things. All are read-only and answer from a local index; the only network use is a background check for a newer index ([architecture.md](architecture.md#runtime-index-refresh)), which never delays a call.
 
 Every page names its book in `book`: `hacktricks` (the [HackTricks](https://hacktricks.wiki) book, about 1,150 pages) or `hacktricks-cloud` ([HackTricks Cloud](https://cloud.hacktricks.wiki), about 1,800 pages), which also supplies the permission data behind the fourth tool.
 
@@ -10,7 +10,7 @@ Ranked full-text search over the pages of both books.
 
 | Name | Type | Default | Description |
 |---|---|---|---|
-| `query` | string | required | Technical terms or a plain question, e.g. `"kerberoast"`, `"aws s3 enumeration"` or `"how do I abuse unconstrained delegation"`. The first 32 terms are searched, and the answer says so when it had to leave some out. |
+| `query` | string | required | Terms: the technique's name, or the words of the situation when it cannot be named, e.g. `"kerberoast"`, `"aws s3 enumeration"` or `"unconstrained delegation"`. The first 32 terms are searched, and the answer says so when it had to leave some out. |
 | `category` | string | none | Restrict to one category of the table of contents, substring match, e.g. `"Linux"` or `"Pentesting CI/CD"`; `hacktricks_get_toc` lists them. Only useful when the top hits are for the wrong platform. At most 200 characters. |
 | `limit` | integer | 10 | Max results, 1 to 25 |
 
@@ -176,6 +176,62 @@ Anything several things share is not read. The answer names the candidates inste
 
 On an index built before the payload collections existed, the three tools answer with what to do instead of failing.
 
+## The internal tools
+
+Two tools answer lookups in a third collection that sits beside the books and never mixes into any other answer ([architecture.md](architecture.md#internal-all-the-things)): [Internal All The Things](https://github.com/swisskyrepo/InternalAllTheThings), 167 cheatsheets and playbooks in 9 areas (shells, PowerShell and Mimikatz; Active Directory, with the certificate attacks ESC1 to ESC15; AWS, Azure and IBM Cloud; C2 frameworks; red team access, escalation, evasion, persistence and pivoting; databases; containers; CI/CD; methodology). They take a name, a path or a term, never a question.
+
+### internal_get
+
+Reads a page by its name, or lists a folder, an area or the whole collection.
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `target` | string | the map | A page by its title (`Windows - AMSI Bypass`) or by words its title has (`reverse shell`, `esc8`); a folder (`cloud/aws`, `redteam/evasion`) or an area (`cloud`); a link to a page of the site or of the repository; or the path of a page. At most 300 characters. |
+| `outlineOnly`, `section`, `codeOnly`, `offset` | | | As in `hacktricks_get_page`. |
+
+**What a name resolves to**, in this order:
+
+1. A link to a page of the rendered site, or to a page or a folder of the repository.
+2. The path of a page (with or without `.md` and `docs/`), then of a folder.
+3. A page's title as it is (`Cobalt Strike`, `Mimikatz`, `Docker`).
+4. An area by its name (`cloud`, `redteam`), then a folder by the last name of its path when only one has it (`aws`, `azure`, `evasion`).
+5. The one page whose title has every word of the target as a whole word (`reverse shell`, `amsi bypass`). When several do, the answer lists them with their paths and reads none: `linux` fits four pages.
+6. A single word that lies in exactly one page's path (`rodc`, `rbcd`), where the file is named after the technique and the title spells it out.
+
+A name that fits nothing is an error that points at the pages a search for its words finds, at most five, so that the next call is a read. A folder comes before the titles that merely contain its word: `devops` is the folder of CI/CD pages, not the one page about Azure DevOps. An exact title comes before a folder.
+
+**What comes back**
+
+- A page (median about 4,200 characters; 133 of 167 are under 8,000): as `hacktricks_get_page` returns it, with the page's address on the rendered site in its first lines and its markdown on GitHub in `sourceUrl`.
+- A folder or an area: the pages that lie directly in it, with their size, and its subfolders. `cloud` holds only subfolders, so its answer counts the 37 pages under them and says that none lies directly in it.
+- With no target: the map of the collection, about 8,700 characters, each area with its folders and the title of every page. It carries no paths, because a title is all a read needs.
+
+**Returns** (structured): `kind` (`map`, `folder`, `page`), `path`, `title`, `url` (the page on the rendered site; a folder on GitHub; the site for the map), `sourceUrl`, `pages[]` (`path`, `title`, `chars`), `folders[]` (`path`, `pages`), `outline`, `content`, `truncated`, `nextOffset`.
+
+### internal_search
+
+| Name | Type | Default | Description |
+|---|---|---|---|
+| `query` | string | required | Terms (`pass the hash`, `applocker bypass`), or with `match: "exact"` the text as typed (`AmsiScanBuffer`). At most 500 characters; the first 32 terms are searched. |
+| `match` | string | `terms` | `terms` ranks the pages by relevance; `exact` finds the text as typed, in the case it is typed, and returns its lines. |
+| `limit` | integer | 10 | Max results, 1 to 25. |
+
+**Ranking.** The terms are the query without the words that say what is wanted (`list`, `payload`), as in `payloads_search`. FTS5 BM25 takes the 50 most relevant pages. Each is then scored by its relevance, raised by twice the share of the terms its title carries; a title word carries a term when it is the same word or one begins with the other from four letters on (`credentials` and `credential`). The credit is not left to the full-text index's column weights: those multiply how often a term occurs in a column, and that saturates, so a weight of 10 on the title is worth about twice one mention in the body.
+
+**Measured** on `tests/internal.json` (92 needs, each asked two ways; [development.md](development.md#evaluating-quality)). A need is reached when an answer is the page, or names it among its results.
+
+| Need | Reached | Calls | Characters read |
+|---|---|---|---|
+| names the page: `internal_get` by name, which reads the page whole | 90 of 92 | 1.03 | 8,381 |
+| the same: `internal_search` with the name | 92 of 92 | 1.00 | 999 |
+| described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,188 |
+
+The first of the five results is an expected page for 98% of the needs searched by name and for 97% searched as typed. So the skill has agents search first, with the name or with the words of the need, read the titles, and then read the best one.
+
+**Returns** (structured): `results[]` with `path`, `title`, `folder`, `chars`, `line` (an exact search), `snippet`, `url`, `sourceUrl`.
+
+On an index built before the collection existed, both tools answer with what to do instead of failing.
+
 ## Input limits
 
 | Field | Limit | Longer input |
@@ -187,6 +243,9 @@ On an index built before the payload collections existed, the three tools answer
 | `payloads_get` `target`, `payloads_search` `query` | 500 characters | Refused by the schema |
 | `payloads_search` `query` | 32 terms searched | Answered; the answer says how many terms were left out |
 | `payloads_topics` `filter` | 200 characters | Refused by the schema |
+| `internal_get` `target`, `internal_get` `section` | 300 characters | Refused by the schema |
+| `internal_search` `query` | 500 characters | Refused by the schema |
+| `internal_search` `query` | 32 terms searched | Answered; the answer says how many terms were left out |
 | `hacktricks_get_page` `section`, `hacktricks_get_toc` `category`, `payloads_get` `section` | none | Answered |
 
 A path, a category and a permission are short by nature, so a longer one is pasted text. A query may be a pasted page and is searched, not echoed: an answer quotes an input in at most 120 characters and gives its length.
@@ -196,3 +255,5 @@ A path, a category and a permission are short by nature, so a longer one is past
 `skills/hacktricks/SKILL.md` is the full guidance for agents. In short: a question that names cloud permissions goes to `hacktricks_cloud_permissions`; anything else starts with `hacktricks_search`, naming the technique where it can, and reads the best hit by outline and section rather than whole. For a cloud service, `hacktricks_get_toc` with the service name often is the better first call: it lists the pages of that service across enumeration, privilege escalation, post exploitation and persistence in a few kilobytes.
 
 For a ready-made payload, a bypass file or a wordlist, a technique or folder the agent can name is a lookup (`payloads_get` with the name), and a need it cannot name is a search.
+
+For a cheatsheet or playbook, search Internal All The Things first (`internal_search` with the name of the page or the words of the need), read the titles, then read the best one (`internal_get` with its title). HackTricks explains a technique and when it applies; Internal All The Things gives the commands and the steps.

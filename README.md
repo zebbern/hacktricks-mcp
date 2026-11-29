@@ -4,7 +4,9 @@ MCP server that gives AI agents fast, offline full-text search and section-level
 
 Beside the books it holds two payload collections, with lookup tools of their own: [Payloads All The Things](https://github.com/swisskyrepo/PayloadsAllTheThings) (a topic per attack type, with its payload lists, bypass files and polyglots as ready-made files) and [SecLists](https://github.com/danielmiessler/SecLists) (wordlists by use, with sizes and download links). An agent that knows the technique's name asks for it by name and gets the topic's pages, files and folders in one call; nothing of the payload collections mixes into the HackTricks results.
 
-Unlike grep-based alternatives, this server ships with a **pre-built SQLite FTS5 search index** (about 2,950 pages, plus the payload collections) inside the package. No install-time clone, no ripgrep dependency, and no network access at any query. A GitHub Action re-syncs the index with upstream **every 3 days** and publishes a patch release to npm, so an unpinned install picks up each new index on its next launch. A running server also checks for a newer index in the background and switches to it when there is one, falling back to the bundled index whenever that fails (offline included).
+A third collection sits beside them: [Internal All The Things](https://github.com/swisskyrepo/InternalAllTheThings), 167 cheatsheets and playbooks (shells, PowerShell and Mimikatz, Active Directory with the certificate attacks ESC1 to ESC15, AWS and Azure checklists, C2 frameworks, red team playbooks, CI/CD attacks), with two tools of its own. An agent searches it with the name of a page or the words of the need, reads the titles, then reads the page whole, as its code blocks or in one section. Nothing of it mixes into the other results either.
+
+Unlike grep-based alternatives, this server ships with a **pre-built SQLite FTS5 search index** (about 2,950 pages, plus the payload collections and the cheatsheets) inside the package. No install-time clone, no ripgrep dependency, and no network access at any query. A GitHub Action re-syncs the index with upstream **every 3 days** and publishes a patch release to npm, so an unpinned install picks up each new index on its next launch. A running server also checks for a newer index in the background and switches to it when there is one, falling back to the bundled index whenever that fails (offline included).
 
 ## What a read costs
 
@@ -20,6 +22,8 @@ Pages are long, so the tools return the part that answers. Tokens are as the `o2
 A page is about six times that section. `npm run cost` prints the character counts for the current index; how these are measured is in [docs/development.md](docs/development.md#what-a-read-costs).
 
 The payload tools answer smaller: a topic by name is about 900 characters, a search of five hits about 900, and the map of both collections about 16,000. Measured on 46 needs, a lookup by the technique's name reached the file every time.
+
+The internal tools answer small too: a search of five hits about 1,000 characters, where a page has a median of about 4,200. Measured on 92 needs, a search followed by the read of its best title reached the page every time.
 
 ## Quick start
 
@@ -82,6 +86,9 @@ Then ask things like:
 - *"Give me the payload files for SQL Injection, then the authentication bypass list"*
 - *"Which SecLists wordlist has the most common passwords? Give me its link"*
 - *"I need a file to upload that gets past a filter blocking php"*
+- *"Give me reverse shell one-liners for bash and PowerShell"*
+- *"How do I abuse ADCS ESC8? Give me the commands"*
+- *"Checklist for what these AWS access keys can reach"*
 
 ## If the server does not start
 
@@ -96,13 +103,15 @@ The host's log shows why. Each of these has a one-line fix:
 
 | Tool | What it does |
 |---|---|
-| `hacktricks_search` | Ranked full-text search over both books that takes a plain question or technical terms, with snippets, abbreviation handling (`privesc`, `sqli`, `rce`, ...) and an optional category filter |
+| `hacktricks_search` | Ranked full-text search over both books that takes terms (the technique's name, or the words of a situation), with snippets, abbreviation handling (`privesc`, `sqli`, `rce`, ...) and an optional category filter |
 | `hacktricks_get_page` | Read a page's section list with sizes, a single section, the whole page, or just its code blocks; the first lines carry the link to cite |
 | `hacktricks_get_toc` | A compact map of both books (categories and chapters with page counts), or the pages under the entries matching a filter |
 | `hacktricks_cloud_permissions` | Rate cloud permissions (AWS, GCP, Azure, Kubernetes) against HackTricks Cloud and list the escalation techniques they enable, with the page section that explains each |
 | `payloads_topics` | The map of Payloads All The Things and SecLists: topics and folders with what each holds, or only those matching a filter word |
 | `payloads_get` | Read a payload topic by name, a folder, a page, a file by path or link; a text file comes back as written, a wordlist or webshell with its download link |
 | `payloads_search` | Search the payload collections for terms, or for text exactly as typed with its lines; filter by file ending or collection |
+| `internal_search` | Search the cheatsheets and playbooks of Internal All The Things for terms, with each page's size; or for text exactly as typed, with its lines |
+| `internal_get` | Read a cheatsheet or playbook by its name (`reverse shell`, `amsi bypass`, `ESC8`), whole, as its code blocks or in one section; a folder or an area by name lists its pages; no target gives the map |
 
 All tools are strictly read-only. Full reference: [docs/tools.md](docs/tools.md).
 
@@ -119,7 +128,7 @@ An empty or blank variable counts as unset. How the refresh works and how it fai
 
 ## Documentation
 
-- [docs/tools.md](docs/tools.md): the seven tools, their parameters, ranking and limits
+- [docs/tools.md](docs/tools.md): the nine tools, their parameters, ranking and limits
 - [docs/architecture.md](docs/architecture.md): how the index, the 3-day sync and the background refresh work
 - [docs/development.md](docs/development.md): local setup, tests, releasing
 - [docs/agents.md](docs/agents.md): agent skill, MCP registry and plugin packaging
@@ -129,5 +138,6 @@ An empty or blank variable counts as unset. How the refresh works and how it fai
 - The server executes nothing from the wiki. It answers from a local index that it opens read-only, and every query is a parameterized SQL statement.
 - HackTricks content is offensive-security reference material. Use it only on systems you are authorized to test.
 - The payload files are the same material in its rawest form. Antivirus software flags many of them when they are written to disk, so save or download them into a folder it leaves alone. A webshell is never held as text and always comes back as a download link, because antivirus software flags that text wherever it lands, an agent's session log included. The index itself is not flagged, and the antivirus industry's test file is listed with its link and never held.
-- HackTricks and HackTricks Cloud belong to Carlos Polop and contributors; Payloads All The Things to Swissky and contributors (MIT); SecLists to Daniel Miessler and contributors (MIT). This repository holds derived index data and its own server code (MIT).
+- Six of the about 3,400 texts the index holds are flagged by Microsoft Defender (definitions of 2026-11-29) when an agent host writes them into its session log as a tool result: three pages of the cheatsheets and three that were already there, listed in [docs/architecture.md](docs/architecture.md#payload-collections). None is a webshell. On Windows with Defender on, an agent that reads one of them can have its session log flagged.
+- HackTricks and HackTricks Cloud belong to Carlos Polop and contributors; Payloads All The Things and Internal All The Things to Swissky and contributors; SecLists to Daniel Miessler and contributors (MIT). This repository holds derived index data and its own server code (MIT).
 - Built on the [Model Context Protocol TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk).

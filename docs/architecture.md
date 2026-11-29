@@ -10,7 +10,7 @@ HackTricks-wiki/hacktricks (master)        HackTricks-wiki/hacktricks-cloud (mas
         |  tarball per commit SHA (no clone)       |
         v                                          v
 scripts/sync.ts
-  1. git ls-remote -> one SHA per book and per payload collection
+  1. git ls-remote -> one SHA per book and per collection beside them
   2. skip if data/meta.json already matches those SHAs and the index layout
   3. download + extract each tarball
   4. parse each src/SUMMARY.md -> toc.json + page metadata
@@ -19,7 +19,7 @@ scripts/sync.ts
      part of a code block
   6. build one SQLite FTS5 index, each page tagged with its book (src/db.ts)
   7. read the Cloud book's permission lists and escalation catalog into tables (src/permissions.ts)
-  8. index the payload collections into tables of their own (scripts/sync-payloads.ts)
+  8. index the payload collections and Internal All The Things into tables of their own (scripts/sync-payloads.ts)
   9. write data/{hacktricks.db, toc.json, meta.json, upstream.json}
         |
         v
@@ -30,7 +30,7 @@ dist/server.js (MCP stdio server)
   swaps in a newer index from the releases in the background (src/refresh.ts)
 ```
 
-The books are listed in `src/books.ts`: id, title, GitHub repository and public site. The indexer, the server and the refresh all read that table, so adding a book is one entry. The payload collections are listed the same way in `src/payloads.ts`.
+The books are listed in `src/books.ts`: id, title, GitHub repository and public site. The indexer, the server and the refresh all read that table, so adding a book is one entry. The payload collections are listed the same way in `src/payloads.ts`, and Internal All The Things in `src/internal.ts`.
 
 `dist/main.js` imports nothing that needs `node:sqlite`, so that on a Node.js older than 22.13 it can say what to do instead of failing on the missing module. `scripts/smoke.ts` starts the executable; the other tests start `dist/server.js` directly.
 
@@ -38,14 +38,14 @@ The books are listed in `src/books.ts`: id, title, GitHub repository and public 
 
 | File | Content | Source of truth |
 |---|---|---|
-| `data/hacktricks.db` | SQLite DB: one `pages` table and its `pages_fts` FTS5 table for all books, the permission tables, and the tables of the payload collections | rebuilt by `npm run sync` |
+| `data/hacktricks.db` | SQLite DB: one `pages` table and its `pages_fts` FTS5 table for all books, the permission tables, the tables of the payload collections and the table of Internal All The Things | rebuilt by `npm run sync` |
 | `data/toc.json` | Each book's table of contents tree, keyed by book id | parsed from each upstream `SUMMARY.md` |
-| `data/meta.json` | `schema`, `books` and `payloads` (upstream SHA per source), `syncedAt`, `pageCount`, `payloadPages`, `payloadFiles`, `dbBytes` | written by sync |
-| `data/upstream.json` | `schema`, `books` and `payloads` alone, so that a local sync leaves it unchanged | written by sync; the one file of `data/` that is tracked |
+| `data/meta.json` | `schema`, `books` and `collections` (upstream SHA per source), `syncedAt`, `pageCount`, `payloadPages`, `payloadFiles`, `internalPages`, `dbBytes` | written by sync |
+| `data/upstream.json` | `schema`, `books` and `collections` alone, so that a local sync leaves it unchanged | written by sync; the one file of `data/` that is tracked |
 
-`meta.json` has three readers. The sync script compares `books` and `payloads` with upstream to know whether to rebuild, and rebuilds regardless when `schema` differs from `INDEX_SCHEMA` in `src/db.ts`. The server puts `pageCount` and `syncedAt` into its instructions and into the first line of `hacktricks_get_toc`. The runtime refresh reads `schema` and `syncedAt` from a release's copy to decide whether it can use that index and whether it is newer, and checks the page, payload page and file counts of what it downloaded. `upstream.json` is what the sync workflow compares before and after a rebuild to tell whether the index changed.
+`meta.json` has three readers. The sync script compares `books` and `collections` with upstream to know whether to rebuild, and rebuilds regardless when `schema` differs from `INDEX_SCHEMA` in `src/db.ts`. The server puts `pageCount` and `syncedAt` into its instructions and into the first line of `hacktricks_get_toc`. The runtime refresh reads `schema` and `syncedAt` from a release's copy to decide whether it can use that index and whether it is newer, and checks the counts of what it downloaded: pages, and the payload pages, payload files and internal pages that the release names. `upstream.json` is what the sync workflow compares before and after a rebuild to tell whether the index changed. The key `collections` was named `payloads` before layout 9, and the code still reads it under that name.
 
-Bump `INDEX_SCHEMA` whenever a rebuild must reach every index although upstream has not moved: a layout change, or a change in how pages or files become rows (`src/db.ts`, `src/toc.ts`, `src/markdown.ts`, `src/permissions.ts`, `src/payloads.ts`).
+Bump `INDEX_SCHEMA` whenever a rebuild must reach every index although upstream has not moved: a layout change, or a change in how pages or files become rows (`src/db.ts`, `src/toc.ts`, `src/markdown.ts`, `src/permissions.ts`, `src/payloads.ts`, `src/internal.ts`).
 
 The `wiki` column follows the public site: a page is its path with `.md` replaced by `.html`, except a `README.md`, which is the index of its folder (`.../aws-iam-privesc/`), because `README.html` is the site's not-found page. Pages the table of contents does not list (`LICENSE.md`, the training banner) have none.
 
@@ -84,7 +84,7 @@ Two collections sit beside the books, in tables of their own, and reach a caller
 - Payloads All The Things comes as one tarball that is read straight into memory, never written to disk. Antivirus software removes its webshells from a folder within seconds, and a build that depended on winning that race lost it.
 - SecLists is nearly two gigabytes, so only its file listing is fetched (one call to GitHub's API, which allows 60 requests an hour without a token) and the README of each folder.
 - Pages are cleaned and guarded as the books' pages are. Left out: the repository's own scaffolding (dot-folders, folders starting with an underscore, files at the root that are not pages), the pages of *Methodology and Resources*, which only say that their content moved to InternalAllTheThings, and the content of any file holding the antivirus industry's test string. That file exists to set off every scanner, and inside the index it would be a detection inside the npm package.
-- Antivirus software flags a webshell's text wherever that lands in a file it scans, an agent host's session log included: in a live run an agent that read ten shells through the tool got nothing back, because the host's file for that output was quarantined. So a webshell is listed with its link and never held, in both collections. With Windows Defender's report-only scan on the texts that remain, it flags 5 of 314: three payload files (an LFI helper script, one ImageTragick payload, an XSS payload list) and two pages that show PHP snippets; one HackTricks page is flagged the same way. Before the rule it flagged 39 of 275 text files. The index file itself is not flagged. The skill tells agents to say so when they hand such a file over.
+- Antivirus software flags a webshell's text wherever that lands in a file it scans, an agent host's session log included: in a live run an agent that read ten shells through the tool got nothing back, because the host's file for that output was quarantined. So a webshell is listed with its link and never held, in both collections. What else the index holds that it flags is in [What antivirus software flags](#what-antivirus-software-flags).
 
 The folders are the topics an agent can ask for by name: the top-level folders of Payloads All The Things and every folder of SecLists, each with the first sentence of its README. A page carries what its first paragraph of prose says, for the listings.
 
@@ -122,9 +122,52 @@ CREATE TABLE payload_files (
 
 `payload_pages_fts` (title, path, topic, content) and `payload_files_fts` (name, path, folder, content) are external-content FTS5 tables kept in sync by triggers, with the same tokenizer as `pages_fts`.
 
+## Internal All The Things
+
+A third collection sits beside the books, in a table of its own, and reaches a caller only through the two `internal_*` tools ([tools.md](tools.md#the-internal-tools)). `src/internal.ts` defines it: repository, branch, the folder its pages lie in (`docs/`) and the address of its rendered site.
+
+| What the index holds | At the commit of 2026-11-29 |
+|---|---|
+| [Internal All The Things](https://github.com/swisskyrepo/InternalAllTheThings): every markdown page under `docs/`, cleaned as a book's page is | 167 pages in 9 areas and 16 folders, 1.3 million characters, 1,747 code blocks |
+
+Left out: the two files at the root of `docs/`, `README.md`, which asks for contributions, and `DISCLAIMER.md`. The repository has no licence file, as the HackTricks books have none.
+
+**How it is read** (`scripts/sync-payloads.ts`): its tarball is read into memory, as Payloads All The Things is. A page's link is built from the address of its rendered site and its path, with `.md` replaced by a slash, so the sync first checks that the repository's `mkdocs.yml` still names that address; `.html` is the site's not-found page. A page also carries the link to its markdown on GitHub, at the commit the index holds.
+
+**Line endings are normalised before anything else.** Most files of the repository end their lines with CRLF, and the cleaner's pattern for a fence ended in `$`, which does not match before a `\r`. A page stored as it came lost every code block: the bind shell cheatsheet had 0 instead of 10. `normalizeLineEndings` (`src/markdown.ts`) now turns every markdown page of every source into LF before it is cleaned, and the pattern accepts a trailing `\r` as well. No page of the layout-9 index holds a carriage return.
+
+**A search is the front door.** A page is also found by its title, by words its title has, by a link or by its path, and such a lookup reads the page whole. Measured on 92 needs, it reached the page for 90 at about 8,400 characters; a search with the same words reached it for 92 at about 1,000. So the skill has agents search first and read the best title after ([tools.md](tools.md#internal_search)).
+
+The table:
+
+```sql
+CREATE TABLE internal_pages (
+  page_id INTEGER PRIMARY KEY,
+  path TEXT NOT NULL UNIQUE,        -- under docs/, e.g. cheatsheets/shell-reverse-cheatsheet.md
+  title TEXT NOT NULL,
+  area TEXT NOT NULL,               -- its top-level folder
+  folder TEXT NOT NULL,             -- the folder it lies in
+  summary TEXT NOT NULL, outline TEXT NOT NULL, content TEXT NOT NULL,
+  url TEXT NOT NULL,                -- the page on the rendered site
+  source TEXT NOT NULL              -- its markdown on GitHub, at the commit the index holds
+);
+```
+
+`internal_pages_fts` (title, path, folder, content) is an external-content FTS5 table kept in sync by a trigger. Its ranking is in [tools.md](tools.md#internal_search).
+
+## What antivirus software flags
+
+Measured on 2026-11-29 with Windows Defender's report-only scan (`MpCmdRun -Scan -ScanType 3 -DisableRemediation`), which lists what it would flag and changes nothing. Definitions change daily, and another scanner flags other texts.
+
+- **The index file is not flagged**, so the package installs and the server runs with Defender on.
+- **As plain files on disk**: 4 of the 167 pages of Internal All The Things (the reverse shell, bind shell and PowerShell cheatsheets, and the AMSI bypass page), 5 of the 314 held texts of the payload collections (three payload files, an LFI helper script, an ImageTragick payload and an XSS payload list, and two pages that show PHP snippets) and 1 HackTricks page. Before the webshell rule it was 39 of 275 text files of the payload collections.
+- **As a logged tool result**, the form that matters, because an agent host writes what a tool returns into its session log: 6 of the 3,434 texts the index holds. Three are pages of Internal All The Things (`redteam/evasion/windows-amsi-bypass.md`, `cheatsheets/shell-bind-cheatsheet.md`, `redteam/evasion/windows-defenses.md`) and three were there before (`pentesting-web/file-upload/README.md` of HackTricks, `SQL Injection/MySQL Injection.md` and `File Inclusion/Files/phpinfolfi.py` of Payloads All The Things). On Windows with Defender on, an agent that reads one of them can have its host's session log flagged.
+
+None of the six is a webshell; each is a page or a file that documents a technique among others, so they are held as the rest is and the README says so. The skill tells agents to say when they hand over a file that antivirus software flags.
+
 ## Markdown cleaning
 
-`src/markdown.ts` cleans each page outside code blocks only. Code is told from prose as markdown has it: a fence opens a block with its character and its length, and only a bare fence of the same character, at least as long and in a quote of the same depth closes it. A fence may follow blockquote markers and, on the first line of a list item, a list marker (`> ```bash`, `- ```python`). Flipping at every fence instead took 1,095 lines on 15 pages for the other kind of text, and a fence after a quote or list marker was no fence at all, which left 77 blocks on 55 pages out of the code-only answer and out of the guard's sight. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
+`src/markdown.ts` cleans each page outside code blocks only, after its line endings are turned into LF (most pages of Internal All The Things end in CRLF; see [Internal All The Things](#internal-all-the-things)). Code is told from prose as markdown has it: a fence opens a block with its character and its length, and only a bare fence of the same character, at least as long and in a quote of the same depth closes it. A fence may follow blockquote markers and, on the first line of a list item, a list marker (`> ```bash`, `- ```python`). Flipping at every fence instead took 1,095 lines on 15 pages for the other kind of text, and a fence after a quote or list marker was no fence at all, which left 77 blocks on 55 pages out of the code-only answer and out of the guard's sight. A code block is stored as it is, because the pages on injection hold `{{ ... }}`, `{% ... %}` and `<!-- -->` that look like templating and are payloads. What a template carries stays, such as the name of a tab and the text of a warning.
 
 1. A `{% hint %}` block stays as its text, led by `**Note.**`, `**Tip.**`, `**Warning.**` or `**Caution.**` as its style says. The one that advertises training is dropped, and so is a line of a hint that holds an include.
 2. An HTML comment that starts a line is removed; the wiki does not show it either. One inside a line is content (the XML pages hold `<!--`).
@@ -213,8 +256,8 @@ The catalog does not describe everything the book does (`Microsoft.Authorization
 `.github/workflows/sync.yml` runs at `17 4 */3 * *` (every 3rd day) and on manual dispatch:
 
 1. `npm run sync` rebuilds the index. Locally the script skips when the index is already built for the same upstream commits; the workflow starts without one.
-2. The four quality gates run (see below).
-3. When the layout number or an upstream commit in `data/upstream.json` differs from the one on record, it commits `data/upstream.json` with the four upstream SHAs in the message and tags `index-YYYY.MM.DD-<sha>-<sha>-<sha>-<sha>`, one per book and per payload collection. A tag of the books' commits alone would already exist when only a payload collection moved.
+2. The five quality gates run (see below).
+3. When the layout number or an upstream commit in `data/upstream.json` differs from the one on record, it commits `data/upstream.json` with the five upstream SHAs in the message and tags `index-YYYY.MM.DD-<sha>-<sha>-<sha>-<sha>-<sha>`, one per book and per collection beside them. A tag of the books' commits alone would already exist when only a collection moved.
 4. On a change, it bumps the patch version (`npm version patch`, which also stamps the manifests and tags `vX.Y.Z`), pushes it and dispatches `release.yml` on that tag.
 
 The index itself is not kept in git: every install path resolves to the npm package or to a release asset. Only `upstream.json` is, as the record of what was released, and it carries no time, so a local sync leaves it as it is. The dispatch in step 4 is explicit because a tag pushed with `GITHUB_TOKEN` does not fire the `push` trigger in `release.yml`; `workflow_dispatch` always does. When nothing changed, the run commits and releases nothing.
@@ -225,7 +268,7 @@ A release only reaches a user who installs it. Pinned versions, plugin installs 
 
 1. **Startup.** The server opens the bundled index, or a newer one that an earlier run left in the cache. On Windows the bundled index is first copied into the cache and opened there: Windows does not let an open file be replaced, so a server holding the package's own `hacktricks.db` kept npx from updating the package (`npm error code EBUSY`) for as long as it ran. The copy has the name a download of the same index would have, so one stands for both. Tool calls answer from the first moment, online or not.
 2. **Check.** In the background it fetches `meta.json` from the project's latest GitHub release (`releases/latest/download/`, which redirects to the asset). If that index has the same `schema` and a later `syncedAt`, it downloads `meta.json`, `toc.json` and `hacktricks.db` into a staging folder in the cache.
-3. **Validate.** The download must have the advertised size, page count and, when it names them, payload page and file count, the expected columns and a table of contents.
+3. **Validate.** The download must have the advertised size, page count and, when it names them, payload page and file counts and internal page count, the expected columns and a table of contents.
 4. **Swap.** Only then does the folder get its final name (`index-<schema>-<sync time as digits>`) and the index replace the one in use, between two tool calls. Indexes older than the one in use are removed, here and whenever a server starts.
 5. **Repeat.** The same check runs every 6 hours.
 
@@ -240,7 +283,7 @@ Tool calls never wait on the network, and every failure leaves the current index
 | Download cut short or not the advertised database | Rejected by validation; staging folder removed |
 | Process dies during a download or a copy | Its staging folder is removed by the next one that finds it over an hour old |
 
-The cache is `%LOCALAPPDATA%\hacktricks-mcp\cache` on Windows, `~/Library/Caches/hacktricks-mcp` on macOS and `$XDG_CACHE_HOME/hacktricks-mcp` (else `~/.cache/hacktricks-mcp`) elsewhere. A download is about 71 MB and happens at most once per release, because later sessions find it in the cache. On Windows the cache also holds the copy of the bundled index, one more folder of about 71 MB.
+The cache is `%LOCALAPPDATA%\hacktricks-mcp\cache` on Windows, `~/Library/Caches/hacktricks-mcp` on macOS and `$XDG_CACHE_HOME/hacktricks-mcp` (else `~/.cache/hacktricks-mcp`) elsewhere. A download is about 74 MB and happens at most once per release, because later sessions find it in the cache. On Windows the cache also holds the copy of the bundled index, one more folder of about 74 MB.
 
 | Variable | Effect |
 |---|---|
@@ -257,14 +300,15 @@ Node's built-in `fetch` does not read `HTTP_PROXY` on its own. Behind such a pro
 
 ## Quality gates
 
-Four evals run in CI, in the sync workflow and in the release workflow, and all block. What each proves, and where its threshold lies, is in [development.md](development.md#evaluating-quality):
+Five evals run in CI, in the sync workflow and in the release workflow, and all block. What each proves, and where its threshold lies, is in [development.md](development.md#evaluating-quality):
 
 - `scripts/eval.ts`: keyword queries find their expected page.
 - `scripts/eval-workflow.ts`: the route the skill gives finds the page of a scenario question, asked two ways.
 - `scripts/eval-permissions.ts`: the permissions check is faithful to the catalog and to hand-checked cases.
 - `scripts/eval-payloads.ts`: the route the skill gives reaches the file or page of a payload need, asked two ways.
+- `scripts/eval-internal.ts`: the route the skill gives reaches the page of a need the cheatsheets answer, asked two ways.
 
-`npm run smoke` adds three end-to-end tests over stdio against the built server: `scripts/smoke.ts` calls the four HackTricks tools, `scripts/smoke-edge.ts` sends the inputs from outside the happy path ([development.md](development.md#edge-cases)), and `scripts/smoke-payloads.ts` exercises the three payload tools and reads a sample of everything they hold back through them. `npm run verify:payloads` reads all of it back: every page, file and topic, compared with the index.
+`npm run smoke` adds four end-to-end tests over stdio against the built server: `scripts/smoke.ts` calls the four HackTricks tools, `scripts/smoke-edge.ts` sends the inputs from outside the happy path ([development.md](development.md#edge-cases)), `scripts/smoke-payloads.ts` exercises the three payload tools and reads a sample of everything they hold back through them, and `scripts/smoke-internal.ts` does the same for the two internal tools. `npm run verify:payloads` and `npm run verify:internal` read all of it back: every page, file, topic and folder, compared with the index.
 
 ## Design choices and why
 
@@ -275,6 +319,8 @@ Four evals run in CI, in the sync workflow and in the release workflow, and all 
 - **A dedicated check for cloud permissions over search**: the rating of each permission and the techniques they enable are in structured files that the wiki pages only embed.
 - **The payload collections beside the books, with tools of their own**: a caller who asks for a HackTricks page gets HackTricks pages. A technique or folder an agent can name is a lookup (`payloads_get`), which reached the target for 46 of 46 needs against 44 for a search with the same name; a need it cannot name is a search. No tool takes a question: the store answers what it is asked for by name, path or term, and the agent decides what to ask for.
 - **A webshell listed with its link and never held, in both collections**: antivirus software flags its text wherever that lands in a file, an agent host's session log included, and one download serves as well for a whole program.
+- **Internal All The Things beside the books, with tools of its own**, for the same reason as the payload collections. A search is the front door there, where the payload rule starts with a lookup by name: the lookup reads a page whole and reached it for 90 of 92 needs at about 8,400 characters, the search for 92 of 92 at about 1,000.
+- **Line endings normalised for every page**: most of Internal All The Things ends its lines with CRLF, which cost a page every one of its code blocks.
 - **SecLists listed and not held**: its files are lists to hand to a tool, made to be downloaded. Listing it with path, size and link takes one API call instead of a download of nearly two gigabytes.
 - **Payloads All The Things read into memory, not extracted**: antivirus software removed about twenty of its files from the temp folder, the webshells, as soon as another program touched them.
 - **Tarball over git clone in sync**: two HTTP requests, no history, no auth.
