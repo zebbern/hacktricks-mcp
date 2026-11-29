@@ -6,6 +6,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { plainText } from "../src/markdown.js";
 import { scratchCache } from "./scratch-cache.js";
 
 const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -166,22 +167,26 @@ async function main() {
   const pointed = techniques[0];
   const section = await client.callTool({ name: "hacktricks_get_page", arguments: { path: pointed.page, section: pointed.section } });
   if ((section as any).isError || (section as any).structuredContent?.content.length < 40) throw new Error("the section the check points to is not readable");
-  // Every section it points to must be readable exactly as printed. Headings of
-  // the Cloud book carry code style between their permissions ("`iam:PassRole`,
-  // `lambda:CreateFunction`"), which the check leaves out when it prints them.
-  const passRole = await client.callTool({ name: "hacktricks_cloud_permissions", arguments: { provider: "aws", permissions: ["iam:PassRole"] } });
-  const pointedOnes = [
-    ...(passRole as any).structuredContent?.escalation ?? [],
-    ...(passRole as any).structuredContent?.sections ?? [],
-  ];
-  if (pointedOnes.length < 10) throw new Error("the check for iam:PassRole points to too few sections to test");
-  const unreadable = [];
-  for (const t of pointedOnes) {
-    if (!t.section && !t.heading) continue;
-    const part = await client.callTool({ name: "hacktricks_get_page", arguments: { path: t.page, section: t.section ?? t.heading } });
-    if ((part as any).isError || (part as any).structuredContent?.content.length < 40) unreadable.push(`${t.page} "${t.section ?? t.heading}"`);
+  // Every section the check points to must be the section it names, not the first heading that contains the name. Headings of the Cloud book carry code style between their permissions ("`iam:PassRole`, `lambda:CreateFunction`") and some an empty anchor after them, which the check leaves out when it prints them. Until the page tool ignored the anchor too, a pointer to "s3:PutObject, s3:GetObject" led to "s3:PutBucketNotification, s3:PutObject, s3:GetObject".
+  const wrong: string[] = [];
+  let pointers = 0;
+  for (const held of [["iam:PassRole"], ["s3:GetObject"]]) {
+    const check = await client.callTool({ name: "hacktricks_cloud_permissions", arguments: { provider: "aws", permissions: held } });
+    const combinations = (check as any).structuredContent?.combinations ?? [];
+    // The book lists one combination twice; the index holds it once.
+    if (new Set(combinations.map((c: any) => `${c.severity}:${[...c.permissions].sort().join(",")}`)).size !== combinations.length) wrong.push(`the combination rules for ${held[0]} hold a duplicate`);
+    for (const t of [...((check as any).structuredContent?.escalation ?? []), ...((check as any).structuredContent?.sections ?? [])]) {
+      if (!t.section && !t.heading) continue;
+      const asked = t.section ?? t.heading;
+      pointers++;
+      const part = await client.callTool({ name: "hacktricks_get_page", arguments: { path: t.page, section: asked } });
+      const content: string = String((part as any).structuredContent?.content ?? "");
+      const first = (content.split("\n").find((line) => /^#{1,6} /.test(line)) ?? "").replace(/^#+\s+/, "");
+      if ((part as any).isError || content.length < 40 || plainText(first) !== plainText(asked)) wrong.push(`${t.page} "${asked}" -> "${first}"`);
+    }
   }
-  if (unreadable.length) throw new Error(`sections the check points to are not readable as printed:\n${unreadable.join("\n")}`);
+  if (pointers < 10) throw new Error("the check points to too few sections to test");
+  if (wrong.length) throw new Error(`sections the check points to are not the sections they name:\n${wrong.join("\n")}`);
   const badGrant = await client.callTool({ name: "hacktricks_cloud_permissions", arguments: { provider: "k8s", permissions: ["create"] } });
   if (!(badGrant as any).isError || !text(badGrant).includes("verb resource")) throw new Error("a grant that is not written as expected was accepted");
   console.log("cloud permissions OK");

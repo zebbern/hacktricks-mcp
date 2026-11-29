@@ -190,7 +190,21 @@ export function extractOutline(content: string): Heading[] {
 }
 
 /** A heading or title as it is shown: without the footnote links that hang off many of them. */
-export const withoutFootnotes = (text: string) => text.replace(/<sup>[\s\S]*?<\/sup>/gi, "").replace(/\s+/g, " ").trim();
+/**
+ * The anchor a page puts after a heading, as HackTricks writes it: an empty
+ * link element whose id is the heading's address. 264 headings of the two
+ * books carry one.
+ */
+const EMPTY_ANCHOR = /<a\b[^>]*>\s*<\/a>/gi;
+
+/**
+ * A heading or title as it is shown: without the footnote links that hang off
+ * many of them and without the empty anchor some carry, with single spaces.
+ *
+ * Angle brackets that are not an empty anchor stay, because a heading can
+ * hold a placeholder in them: "adb install [option] `<path>`".
+ */
+export const withoutFootnotes = (text: string) => text.replace(EMPTY_ANCHOR, "").replace(/<sup>[\s\S]*?<\/sup>/gi, "").replace(/\s+/g, " ").trim();
 
 /** The title of a page: its first heading, without the emojis HackTricks puts in some; else `fallback`. */
 export function pageTitle(content: string, fallback: string): string {
@@ -200,10 +214,14 @@ export function pageTitle(content: string, fallback: string): string {
 
 /**
  * A heading as a reader sees it and as a request for a section names it:
- * without footnote links, without marks for code style and emphasis, with
- * single spaces, in one case. HackTricks writes permission headings as
- * "`iam:PassRole`, `lambda:CreateFunction`", a caller names them without the
- * backticks, and the permissions check prints them with single spaces.
+ * without footnote links, empty anchors and marks for code style and
+ * emphasis, with single spaces, in one case. HackTricks writes permission
+ * headings as "`iam:PassRole`, `lambda:CreateFunction`", a caller names them
+ * without the backticks, and the permissions check prints them with single
+ * spaces. The check builds its pointers with this definition, so a pointer
+ * names its heading exactly; until it did not, 6 of 684 pointers and every
+ * one to a heading with an anchor led to the first heading that contained
+ * the name.
  */
 export const plainText = (text: string) => withoutFootnotes(text).replace(/[`*_~]/g, "").toLowerCase();
 

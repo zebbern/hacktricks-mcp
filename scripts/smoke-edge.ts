@@ -353,7 +353,7 @@ await client.listTools();
   // returned the whole page, and headings the permissions check prints with
   // single spaces were not found when the page had two. Code blocks came back
   // without the label of their tab and without their language.
-  await check("a section is found by its exact name first, and a name that fits several says so", async () => {
+  await check("a section is found by its exact name first, a name that fits several says so, and an anchor after a heading counts for nothing", async () => {
     const page = ["# Deep Learning <sup>[[1]](#references)</sup>", "", "## Theory", "", "text of the theory", "", "## References", "", "- a source", "", "## Usage", "", "first", "", "## Usage", "", "second"].join("\n");
     expect(extractSection(page, "references") === "## References\n\n- a source", "the References section is not found under a title that contains the word", String(extractSection(page, "references")));
     expect(extractSection(page, "theory") === "## Theory\n\ntext of the theory", "a section is not found by its name in another case", String(extractSection(page, "theory")));
@@ -364,6 +364,31 @@ await client.listTools();
     const partial = findHeading(extractOutline(page), "theor");
     expect(partial.heading?.text === "Theory" && !partial.exact && partial.sameName === 0, "a name no heading has exactly is not told apart", JSON.stringify(partial));
     expect(withoutFootnotes("Deep Learning <sup>[[1]](#references)</sup><sup>[[2]](#references)</sup>") === "Deep Learning", "footnote links are not dropped from a title", withoutFootnotes(page.split("\n")[0]));
+    // The empty anchor a page puts after a heading is dropped when the heading is shown and when it is matched; a placeholder in angle brackets is content and stays.
+    const anchored = [
+      "# Page",
+      "",
+      "### `s3:PutObject`, `s3:GetObject` <a href=\"#s3putobject-s3getobject\" id=\"s3putobject-s3getobject\"></a>",
+      "",
+      "first",
+      "",
+      "### `s3:PutObject`, `s3:GetObject` (optional)",
+      "",
+      "second",
+      "",
+      "### adb install [option] `<path>`",
+      "",
+      "third",
+    ].join("\n");
+    const anchoredHeadings = extractOutline(anchored);
+    expect(withoutFootnotes(anchoredHeadings[1].text) === "`s3:PutObject`, `s3:GetObject`", "the anchor is not dropped from a heading as it is shown", withoutFootnotes(anchoredHeadings[1].text));
+    const withAnchor = findHeading(anchoredHeadings, "s3:PutObject, s3:GetObject");
+    expect(withAnchor.heading === anchoredHeadings[1] && withAnchor.exact, "a heading with an anchor is not found by its name", JSON.stringify(withAnchor));
+    const section = extractSection(anchored, "s3:PutObject, s3:GetObject") ?? "";
+    expect(section.startsWith("### `s3:PutObject`, `s3:GetObject` <a") && section.endsWith("first"), "the section is not the heading's own", section);
+    const placeholder = findHeading(anchoredHeadings, "adb install [option] <path>");
+    const withoutPlaceholder = findHeading(anchoredHeadings, "adb install [option]");
+    expect(placeholder.heading === anchoredHeadings[3] && placeholder.exact && withoutPlaceholder.heading === anchoredHeadings[3] && !withoutPlaceholder.exact, "a placeholder in angle brackets does not count as part of the name", JSON.stringify([placeholder.exact, withoutPlaceholder.exact]));
     const blocks = extractCodeBlocks(["**vol3**", "", "```Bash", "vol.py --version", "```", "", "text in between", "", "```", "plain", "```", "unclosed"].join("\n"));
     expect(blocks.length === 2 && blocks[0].language === "bash" && blocks[0].label === "vol3" && blocks[1].code === "plain" && !blocks[1].label, "a code block loses its language or the label above it", JSON.stringify(blocks));
 

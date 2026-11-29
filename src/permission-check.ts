@@ -24,6 +24,7 @@ import {
   type Provider,
   type Severity,
 } from "./permissions.js";
+import { withoutFootnotes } from "./markdown.js";
 
 export type Rating = Severity | "not rated";
 
@@ -304,13 +305,15 @@ function locate(db: DatabaseSync, source: string): { page: string; section?: str
   return { page };
 }
 
-/** A heading as a reader sees it: without anchors and emphasis. */
-function headingText(raw: string): string {
-  return raw
-    .replace(/<[^>]+>/g, "")
-    .replace(/[*_`]+/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+/**
+ * A heading as the page tool shows it and matches it (src/markdown.ts), with
+ * the marks dropped: the check's pointers have to name their headings
+ * exactly there. It once stripped every tag instead, so a pointer to a
+ * heading with an anchor named none exactly. Exported for the gate, which
+ * holds every heading of the Cloud book to it.
+ */
+export function headingText(raw: string): string {
+  return withoutFootnotes(raw).replace(/[*_`]+/g, "");
 }
 
 /** At most this many sections are listed per permission. */
