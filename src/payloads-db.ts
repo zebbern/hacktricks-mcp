@@ -374,12 +374,13 @@ interface Candidate {
 
 /**
  * How much the share of the terms a row holds raises its text relevance, and
- * how much the share its own name holds as whole words adds. On the 46 needs
+ * how much the share its own name holds as whole words adds. On the 68 needs
  * of tests/payloads.json (scripts/eval-payloads.ts) a need described in the
- * agent's words has the target itself among the first five results for 40
- * needs against 35 by text relevance alone, and first for 24 against 22; by
- * the gate's rule 46 against 43. Any credit from 2 to 8 and any bonus from 10
- * to 30 gives between 38 and 40 of the first five.
+ * agent's words has the target itself among the first five results for 61
+ * needs against 49 by text relevance alone, and first for 38 against 30;
+ * asked by name, 48 against 42, and first for 36 against 28. Any credit from
+ * 2 to 8 and any bonus from 10 to 30 gives between 57 and 61 of the first
+ * five. Without the bonus 59, without the credit 54.
  */
 const COVERAGE_CREDIT = 4;
 const NAME_BONUS = 20;
@@ -387,17 +388,21 @@ const NAME_BONUS = 20;
 /**
  * Rank every page and file that holds a term: by text relevance, raised by
  * the share of the terms a row holds anywhere and lowered by a bonus for the
- * terms its own name holds as whole words. Function words and words that say
- * what is wanted are left out (payloadTerms).
+ * terms its own name holds as whole words. A row whose own name holds every
+ * term comes first. Function words and words that say what is wanted are
+ * left out (payloadTerms).
  *
  * Text relevance alone has two weaknesses, measured on tests/payloads.json: a
  * row that holds three terms can lose to one that holds two because a word
  * repeats in its path ("a list of php file extensions" put the PHP shells of
  * the folder ahead of extensions.lst), and a term that most of a table holds
  * in its folder, "user" in Fuzzing/User-Agents, gives a row no relevance of
- * its own. Rejected with their numbers in docs/development.md: rows that hold
- * every term first; relevance divided by the best of its own table; and a row
- * that holds a third of the terms or less scaled down.
+ * its own. The first group matters because relevance is not on one scale for
+ * pages and files: for "Web Sockets" an image of that folder came ahead of
+ * the page called Web Sockets. Rejected with their numbers in
+ * docs/development.md: rows that hold every term first; relevance divided by
+ * the best of its own table; and a row that holds a third of the terms or
+ * less scaled down.
  */
 export function searchPayloads(
   db: DatabaseSync,
@@ -427,14 +432,17 @@ export function searchPayloads(
     for (const row of rows) candidates.push({ ...row, held: anywhere.filter((ids) => ids.has(row.id)).length });
   }
   const stems = terms.map(wordStem);
-  const score = (row: Candidate): number => {
+  /** The score of a row, and how many of the terms its own name holds as whole words. */
+  const rate = (row: Candidate): { score: number; named: number } => {
     // The words of the row's own name, its file ending left out.
     const own = new Set((row.name.replace(/\.[^.]*$/, "").match(/[a-z0-9]+/gi) ?? []).map(wordStem));
     const named = stems.filter((stem) => own.has(stem)).length;
-    return row.rank * (1 + (COVERAGE_CREDIT * row.held) / terms.length) - (NAME_BONUS * named) / terms.length;
+    return { score: row.rank * (1 + (COVERAGE_CREDIT * row.held) / terms.length) - (NAME_BONUS * named) / terms.length, named };
   };
-  const scored = candidates.map((row) => ({ row, score: score(row) }));
-  scored.sort((a, b) => a.score - b.score || a.row.path.localeCompare(b.row.path));
+  const scored = candidates.map((row) => ({ row, ...rate(row) }));
+  // A row whose own name holds every term comes first, whatever its relevance.
+  const group = ({ named }: { named: number }) => (named === terms.length ? 0 : 1);
+  scored.sort((a, b) => group(a) - group(b) || a.score - b.score || a.row.path.localeCompare(b.row.path));
   const ranked = scored.slice(0, options.limit).map(({ row }) => row);
   if (ranked.length === 0) return [];
   const ids = ranked.map((row) => row.id);

@@ -255,6 +255,14 @@ async function main() {
     expect(agents.slice(0, 3).every((p) => p.startsWith("Fuzzing/User-Agents/")), "lists of user agents first", agents);
   });
 
+  await check("a search with the name of a technique puts its page first, ahead of the files of its folder", async () => {
+    // Text relevance is not on one scale for pages and files: an image of the folder came ahead of the page called Web Sockets.
+    const sockets = paths(await call(S, { query: "Web Sockets", limit: 5 }));
+    expect(sockets[0] === "Web Sockets/README.md", "the page named after every term is first", sockets);
+    const prompt = paths(await call(S, { query: "Prompt Injection", limit: 5 }));
+    expect(prompt[0] === "Prompt Injection/README.md", "another such page is first", prompt);
+  });
+
   await check("inputs from outside the happy path are refused at the schema or answered without a crash", async () => {
     const long = await call(G, { target: "x".repeat(501) });
     expect(long.isError === true && !long.structuredContent, "a target of 501 characters", text(long).slice(0, 120));
