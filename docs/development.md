@@ -89,17 +89,17 @@ npm run eval:payloads -- --misses=all               # what every single route do
 npm run eval:payloads -- --strict                   # only the best target of each need counts
 ```
 
-Reference numbers, index at upstream `08ea40e` and `ba0ab41`. Calls and characters are averages over the needs the route reached.
+Reference numbers, index at upstream `08ea40e` and `16f750c`. Calls and characters are averages over the needs the route reached.
 
 | Route | Reached | Calls | Characters read |
 |---|---|---|---|
-| The need names the technique or folder: `payloads_search` with the name | 44 of 46 | 1.57 | 2,102 |
+| The need names the technique or folder: `payloads_search` with the name | 45 of 46 | 1.56 | 2,101 |
 | The same: `payloads_get` by name, then a search with the name | 46 of 46 | 1.61 | 2,542 |
-| The need is described in the agent's words: `payloads_search` as typed only | 43 of 46 | 1.19 | 1,437 |
+| The need is described in the agent's words: `payloads_search` as typed only | 46 of 46 | 1.17 | 1,413 |
 | The same: the map with a telling word | 37 of 46 | 2.32 | 3,559 |
-| The same: search as typed, name it and get it, then the map | 46 of 46 | 1.30 | 1,507 |
+| The same: search as typed, name it and get it, then the map | 46 of 46 | 1.17 | 1,413 |
 
-With `--strict`, counting only the best target of each need, the lookup by name still reaches 46 of 46 and a search with the name 44.
+With `--strict`, counting only the best target of each need, the lookup by name still reaches 46 of 46, a search with the name 45 and a search as typed 46. The target itself is among the first five results for 40 of the 46 described needs and is the first for 24; asked by name, 26 and 16.
 
 A fixture looks like this; `expect` holds paths, the best first, and a path ending in a slash for a folder:
 
@@ -119,7 +119,7 @@ Reference numbers, index at upstream `203bb0c`. Calls and characters are average
 | Route | Reached | Calls | Characters read |
 |---|---|---|---|
 | The need names the page: `internal_get` by name, which reads the page whole | 92 of 92 | 1.04 | 8,210 |
-| The same: `internal_search` with the name | 92 of 92 | 1.00 | 999 |
+| The same: `internal_search` with the name | 92 of 92 | 1.00 | 998 |
 | The need is described in the agent's words: `internal_search` as typed | 92 of 92 | 1.00 | 1,189 |
 
 The first of the five results is an expected page for 98% of the needs searched by name and for 97% searched as typed. A fixture looks like this:
@@ -155,11 +155,19 @@ To add a scenario, append to `tests/scenarios.json`:
 - Bind questions to pages and rank the page of the closest bound question first: the closest is right for 31 of 83 situational questions, where the plain search finds 46, and it needs a source of questions for every page.
 - Name in each search hit the sections of the page where the query's words lie (the way `Xplo8E/hacktricks-mcp-server` groups its results): 350 to 530 characters for five hits, against about 800 for the outline it would save, and for two questions it named "References" and "Detection".
 
-For the payload lookup, measured on `tests/payloads.json`:
+For the payload lookup, measured on `tests/payloads.json`. The first two bullets are what the search does; the rest were rejected. Unless a bullet says otherwise the needs are the 46 described in the agent's words: "reached" is the gate's rule and "in the first five" the target itself among the first five results, which the search now has for 40 of them.
 
-- Rank pages and files that hold every term first, as the HackTricks search does: 39 of 46 described needs against 43, and 1,408 characters a need instead of 1,452 for those reached.
-- Keep the words that say what is wanted (`list`, `payload`, `wordlist`): 41 instead of 43. "Wordlist" alone matched the readme of every folder of SecLists before the list asked for.
-- Sort by what is named after every term first, then by what holds all of them: 34 of 46 and 2,579 characters. The two tables keep their word statistics apart, and half of the files of SecLists lie under one folder, so a file's own folder is worth nothing to a score that counts how rare a word is.
+- Rank by text relevance alone, as the search did before: 43 reached, the target in the first five for 35 and first for 22; asked by name, 44 reached and 24 in the first five. A row that holds three terms lost to one that holds two with a word repeated in its path, and a term that most of a table holds in its folder gave a row no relevance of its own. Raising the relevance by four times the share of the terms a row holds and lowering it by twenty times the share its own name holds takes that to 46 reached, 40 and 24; asked by name, 45, 26 and 16.
+- The size of that credit and bonus: any credit from 2 to 8 and any bonus from 10 to 30 gives between 38 and 40 in the first five. A bonus for words in the path and the folder on top of the one for the name changes nothing.
+- Keep function words as terms, as the search did for a query of three words or fewer: "a php webshell" took "a" as a term, and four files with that letter in their name came among the first five, with no webshell.
+- Put a row whose own name holds every term first, whatever its relevance: 40 in the first five, 25 first and 46 reached against 40, 24 and 46, and asked by name 27 and 46 against 26 and 45, but the target first for 15 against 16. It puts the page of a topic first when the query is the topic's name, and the readme of a folder of SecLists ahead of its lists; one rule fewer is worth one either way.
+- Order rows by how many terms their own name holds: 31 in the first five against 40.
+- Divide a row's relevance by the best relevance of its own table, so that pages and files share one scale: 32 to 37 in the first five against 40.
+- Scale the relevance down of a row that holds a third of the terms or less: 36 to 39 in the first five against 40, and one or two fewer reached.
+- Rank only the 200 most relevant rows of each table, as the search did, with or without 800 more whose name, path or folder hold two terms: the same 40 and 46. For "user agents" all 4,500 files of the folder tie at no relevance, so which of them were ranked depended on their order in the index; every row that holds a term is ranked now, in under 50 ms.
+- Rank pages and files that hold every term first, as the HackTricks search does: 34 in the first five and 43 reached against 40 and 46.
+- Keep the words that say what is wanted (`list`, `payload`, `wordlist`): 41 reached instead of 43. "Wordlist" alone matched the readme of every folder of SecLists before the list asked for.
+- Sort by what is named after every term first, counting the path and the folder, then by what holds all of them: 34 reached and 2,579 characters. The two tables keep their word statistics apart, and half of the files of SecLists lie under one folder, so a file's own folder is worth nothing to a score that counts how rare a word is.
 - Resolve a multi-word name through any word that one topic's description has: "Extension PHP" answered *Web-Shells/Vtiger*, whose readme says "extension". Only a single word resolves through a description now.
 - Tell a server-side program by the tags it holds (`<?php`, `<%`): that took the `.htaccess` bypass files, `web.config`, a list of command-injection payloads wrapped in PHP and the XSS lists (they hold an encoded `<`) along with the shells, 58 files against 51. A shell is told by its ending and by the word in its name.
 - Look for the name's letters in a topic's name: "SQL Injection" was called ambiguous with "NoSQL Injection". The words have to be whole.
