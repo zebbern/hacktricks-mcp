@@ -160,20 +160,21 @@ Anything several things share is not read. The answer names the candidates inste
 
 - Function words (`a`, `the`, `with`) and single letters are never terms. Words that say what is wanted and not what it is about (`list`, `payload`, `wordlist`) are left out when other words remain.
 - Every page and file that holds a term is ranked. Its score is its text relevance (FTS5 BM25; title or file name 10, path 5, folder 10, text 1, porter stemming), raised by four times the share of the terms it holds anywhere and lowered by a bonus of twenty times the share its own name holds as whole words (a title for a page, a file name without its ending). So "a list of php file extensions" puts `extensions.lst` second, ahead of the PHP shells of its folder, and "a list of user agents" puts the files named after both first.
+- A page or file whose own name holds every term comes first, whatever its relevance. So "Web Sockets" puts the page of that name first, where an image of its folder came first by relevance.
 - An exact search covers the text of every page and text file and the path of every file, so a wordlist of SecLists is found by its name. It returns at most three lines per page or file with their line numbers, and says how often the text occurs.
 - A file the index only lists is never searched by its content.
 
-**Measured** on `tests/payloads.json` (46 needs, 31 about Payloads All The Things and 15 about SecLists, each asked two ways; [development.md](development.md#evaluating-quality)). A need is reached when an answer names a file or page that answers it, or names a folder it lies in and the next call into that folder does.
+**Measured** on `tests/payloads.json` (68 needs, 47 about Payloads All The Things and 21 about SecLists, each asked two ways; [development.md](development.md#evaluating-quality)). A need is reached when an answer names a file or page that answers it, or names a folder it lies in and the next call into that folder does.
 
 | Need | Reached | Calls | Characters read |
 |---|---|---|---|
-| names the technique or folder: `payloads_get` by name | 46 of 46 | 1.61 | 2,542 |
-| the same: `payloads_search` with the name | 45 of 46 | 1.56 | 2,101 |
-| described in the agent's words: `payloads_search` as typed | 46 of 46 | 1.17 | 1,413 |
-| the same: the map with a telling word | 37 of 46 | 2.32 | 3,559 |
-| the same: the route the skill gives | 46 of 46 | 1.17 | 1,413 |
+| names the technique or folder: `payloads_get` by name | 68 of 68 | 1.41 | 2,003 |
+| the same: `payloads_search` with the name | 68 of 68 | 1.41 | 1,792 |
+| described in the agent's words: `payloads_search` as typed | 67 of 68 | 1.12 | 1,238 |
+| the same: the map with a telling word | 56 of 68 | 2.23 | 3,085 |
+| the same: the route the skill gives | 68 of 68 | 1.13 | 1,243 |
 
-Counted strictly, the target itself is among the first five results for 40 of the 46 needs described in the agent's words and is the first for 24; asked by name, 26 and 16. A search takes about 12 ms, 50 ms at the most, on the index this was measured on.
+Counted strictly, the target itself is among the first five results for 61 of the 68 needs described in the agent's words and is the first for 38; asked by name, 48 and 36. A search takes a median of 5 ms and under 100 ms for every need, on the index this was measured on.
 
 **Returns** (structured): `results[]` with `kind`, `source`, `path`, `name`, `bytes`, `line` (an exact search), `snippet`, `url`.
 

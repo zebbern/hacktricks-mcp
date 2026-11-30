@@ -34,7 +34,7 @@ PAGES:    <each path read, with the link from the page's first lines>
 
 ## Ready-made payloads and wordlists
 
-Payloads All The Things holds a topic per attack type: pages, and files such as payload lists, bypass files and polyglots. SecLists holds wordlists and webshells, listed with sizes and download links. Measured on 46 needs, the steps below reached the file every time.
+Payloads All The Things holds a topic per attack type: pages, and files such as payload lists, bypass files and polyglots. SecLists holds wordlists and webshells, listed with sizes and download links. Measured on 68 needs, the steps below reached the file every time.
 
 1. **A technique or folder you can name** (`SQL Injection`, `upload`, `XSS Injection`, `Web-Shells`): call `payloads_get` with the name as `target`. It lists the topic's pages, files, subfolders and the sections of its README; one more call with a path from the listing reads the file or the section. A short name works (`ssrf`, `jwt`), and a name several topics share comes back with the candidates.
 2. **A need you cannot name**: call `payloads_search` with the words you have, then name the technique behind the hits and call `payloads_get` with that name. `match: "exact"` finds text as typed and returns its lines.

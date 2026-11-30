@@ -21,7 +21,7 @@ Pages are long, so the tools return the part that answers. Tokens are as the `o2
 
 A page is about six times that section. `npm run cost` prints the character counts for the current index; how these are measured is in [docs/development.md](docs/development.md#what-a-read-costs).
 
-The payload tools answer smaller: a topic by name is about 900 characters, a search of five hits about 900, and the map of both collections about 16,000. Measured on 46 needs, a lookup by the technique's name reached the file every time, and so does a search with the need in the agent's own words.
+The payload tools answer smaller: a topic by name is about 900 characters, a search of five hits about 900, and the map of both collections about 16,000. Measured on 68 needs, a lookup by the technique's name reached the file every time, and a search with the need in the agent's own words 67 times.
 
 The internal tools answer small too: a search of five hits about 1,000 characters, where a page has a median of about 4,200. Measured on 92 needs, a search followed by the read of its best title reached the page every time.
 
