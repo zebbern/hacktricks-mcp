@@ -4,7 +4,7 @@
  * tables themselves are defined with the rest of the layout (src/db.ts).
  */
 import type { DatabaseSync } from "node:sqlite";
-import { MAX_TERMS, STOPWORDS, searchTerms } from "./db.js";
+import { MAX_TERMS, STOPWORDS, searchTerms, wordStem } from "./db.js";
 import { nameKey, type FileKind } from "./payloads.js";
 
 export interface PayloadTopicRow {
@@ -335,24 +335,69 @@ function searchScope(options: { sourceId?: string; ext?: string }): { sql: strin
 /** Words that say what is wanted and not what it is about: they are in almost every need, and "wordlist" alone matched the readme of every folder of SecLists before any list of the thing asked for. */
 const WANTED_WORDS = new Set("payload payloads list wordlist wordlists file files ready made".split(" "));
 
-/** The terms a search looks for: the query's words, without those that say what is wanted when others remain, and at most MAX_TERMS. */
+/**
+ * The terms a search looks for: the query's words without function words
+ * and single letters, without those that say what is wanted when others
+ * remain, and at most MAX_TERMS. Function words go however short the query
+ * is: "a php webshell" is two terms, and "a" once matched every file with the
+ * letter in its name.
+ */
 export function payloadTerms(query: string): string[] {
   const all = searchTerms(query).slice(0, MAX_TERMS);
-  const about = all.filter((term) => !WANTED_WORDS.has(term.toLowerCase()));
-  return about.length > 0 ? about : all;
+  const words = all.filter((term) => !STOPWORDS.has(term.toLowerCase()) && term.length > 1);
+  const kept = words.length > 0 ? words : all;
+  const about = kept.filter((term) => !WANTED_WORDS.has(term.toLowerCase()));
+  return about.length > 0 ? about : kept;
+}
+
+/** The two tables a search ranks, each with its full-text table and the columns its rows are named and filed by. */
+const SEARCH_TABLES = [
+  { what: "page", table: "payload_pages", fts: "payload_pages_fts", key: "page_id", name: "title", folder: "topic" },
+  { what: "file", table: "payload_files", fts: "payload_files_fts", key: "file_id", name: "name", folder: "folder" },
+] as const;
+
+/** A row both tables have, with what its ranking needs. */
+interface Candidate {
+  what: "page" | "file";
+  id: number;
+  source_id: string;
+  path: string;
+  name: string;
+  folder: string;
+  kind: "page" | FileKind;
+  bytes: number;
+  /** bm25 of the row for the terms: lower is a better match. It is about 0 for a row whose matched terms most of the table holds. */
+  rank: number;
+  /** How many of the terms the row holds anywhere. */
+  held: number;
 }
 
 /**
- * Rank pages and files for terms by text relevance, with the title, the path
- * and the folder worth more than the body. Words that say what is wanted are
- * left out when other words remain (payloadTerms).
+ * How much the share of the terms a row holds raises its text relevance, and
+ * how much the share its own name holds as whole words adds. On the 46 needs
+ * of tests/payloads.json (scripts/eval-payloads.ts) a need described in the
+ * agent's words has the target itself among the first five results for 40
+ * needs against 35 by text relevance alone, and first for 24 against 22; by
+ * the gate's rule 46 against 43. Any credit from 2 to 8 and any bonus from 10
+ * to 30 gives between 38 and 40 of the first five.
+ */
+const COVERAGE_CREDIT = 4;
+const NAME_BONUS = 20;
+
+/**
+ * Rank every page and file that holds a term: by text relevance, raised by
+ * the share of the terms a row holds anywhere and lowered by a bonus for the
+ * terms its own name holds as whole words. Function words and words that say
+ * what is wanted are left out (payloadTerms).
  *
- * Measured by scripts/eval-payloads.ts on tests/payloads.json. Putting the
- * pages and files that hold every term first (as the HackTricks search does)
- * found less: for a need in the agent's words 39 of 46 against 43, and more
- * text read. Sorting by what is named after every term first found 34: half
- * of the files of SecLists lie under one folder, so a file's own folder is
- * worth nothing to a ranking that counts how rare a word is.
+ * Text relevance alone has two weaknesses, measured on tests/payloads.json: a
+ * row that holds three terms can lose to one that holds two because a word
+ * repeats in its path ("a list of php file extensions" put the PHP shells of
+ * the folder ahead of extensions.lst), and a term that most of a table holds
+ * in its folder, "user" in Fuzzing/User-Agents, gives a row no relevance of
+ * its own. Rejected with their numbers in docs/development.md: rows that hold
+ * every term first; relevance divided by the best of its own table; and a row
+ * that holds a third of the terms or less scaled down.
  */
 export function searchPayloads(
   db: DatabaseSync,
@@ -362,34 +407,35 @@ export function searchPayloads(
   const terms = payloadTerms(query);
   if (terms.length === 0) return [];
   const { sql: scope, params: scopeParams } = searchScope(options);
-  const pageExt = options.ext ? ` AND 'md' = ?` : "";
-  const fileExt = options.ext ? ` AND ext = ?` : "";
   // What each table's filter takes, in the order its placeholders stand.
   const filters = [...scopeParams, ...(options.ext ? [options.ext] : [])];
-  // The full-text tables hold the text only; everything else comes from the table they index.
-  const sql = `
-    SELECT * FROM (
-      SELECT 'page' AS what, p.page_id AS id, p.source_id, p.path, p.title AS name, p.topic AS folder, 'page' AS kind,
-             length(p.content) AS bytes, bm25(payload_pages_fts, 10.0, 5.0, 10.0, 1.0) AS rank
-      FROM payload_pages_fts JOIN payload_pages p ON p.page_id = payload_pages_fts.rowid
-      WHERE payload_pages_fts MATCH ?${scope}${pageExt}
-      UNION ALL
-      SELECT 'file', f.file_id, f.source_id, f.path, f.name, f.folder, f.kind, f.bytes, bm25(payload_files_fts, 10.0, 5.0, 10.0, 1.0)
-      FROM payload_files_fts JOIN payload_files f ON f.file_id = payload_files_fts.rowid
-      WHERE payload_files_fts MATCH ?${scope}${fileExt}
-    ) ORDER BY rank LIMIT 200`;
-  type Ranked = {
-    what: "page" | "file";
-    id: number;
-    source_id: string;
-    path: string;
-    name: string;
-    folder: string;
-    kind: "page" | FileKind;
-    bytes: number;
-  };
   const any = terms.map(quote).join(" OR ");
-  const ranked = (db.prepare(sql).all(any, ...filters, any, ...filters) as unknown as Ranked[]).slice(0, options.limit);
+  const candidates: Candidate[] = [];
+  for (const table of SEARCH_TABLES) {
+    const ext = options.ext ? ` AND ${table.what === "page" ? "'md'" : "ext"} = ?` : "";
+    // The full-text tables hold the text only; everything else comes from the table they index.
+    const sql = `SELECT '${table.what}' AS what, t.${table.key} AS id, t.source_id, t.path, t.${table.name} AS name, t.${table.folder} AS folder,
+             ${table.what === "page" ? "'page'" : "t.kind"} AS kind, ${table.what === "page" ? "length(t.content)" : "t.bytes"} AS bytes,
+             bm25(${table.fts}, 10.0, 5.0, 10.0, 1.0) AS rank
+      FROM ${table.fts} JOIN ${table.table} t ON t.${table.key} = ${table.fts}.rowid
+      WHERE ${table.fts} MATCH ?${scope}${ext}`;
+    // Every row that holds a term is ranked: the most there are is the 6,477 files, 35 ms.
+    const rows = db.prepare(sql).all(any, ...filters) as unknown as Candidate[];
+    // What each term holds anywhere: one match per term, counted here.
+    const matching = db.prepare(`SELECT rowid AS id FROM ${table.fts} WHERE ${table.fts} MATCH ?`);
+    const anywhere = terms.map((term) => new Set((matching.all(quote(term)) as { id: number }[]).map((row) => row.id)));
+    for (const row of rows) candidates.push({ ...row, held: anywhere.filter((ids) => ids.has(row.id)).length });
+  }
+  const stems = terms.map(wordStem);
+  const score = (row: Candidate): number => {
+    // The words of the row's own name, its file ending left out.
+    const own = new Set((row.name.replace(/\.[^.]*$/, "").match(/[a-z0-9]+/gi) ?? []).map(wordStem));
+    const named = stems.filter((stem) => own.has(stem)).length;
+    return row.rank * (1 + (COVERAGE_CREDIT * row.held) / terms.length) - (NAME_BONUS * named) / terms.length;
+  };
+  const scored = candidates.map((row) => ({ row, score: score(row) }));
+  scored.sort((a, b) => a.score - b.score || a.row.path.localeCompare(b.row.path));
+  const ranked = scored.slice(0, options.limit).map(({ row }) => row);
   if (ranked.length === 0) return [];
   const ids = ranked.map((row) => row.id);
   const inList = ranked.map(() => "?").join(", ");

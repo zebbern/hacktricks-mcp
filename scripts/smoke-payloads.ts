@@ -242,6 +242,19 @@ async function main() {
     expect(text(await call(S, { query: "zqxjkwqz", match: "exact" })).includes("searched by its text"), "nothing found exactly", text(await call(S, { query: "zqxjkwqz", match: "exact" })).slice(0, 160));
   });
 
+  await check("a search in the agent's words leaves out function words, ranks a row by the words it holds and not by one that repeats, and finds rows named by words too common for relevance", async () => {
+    const webshell = await call(S, { query: "a php webshell", limit: 5 });
+    expect(text(webshell).includes('Terms "php", "webshell"'), "function words are not terms", text(webshell).slice(0, 120));
+    // With "a" a term, files with that letter in their name came first.
+    expect(paths(webshell).includes("Web-Shells/laudanum-1.0/php/php-reverse-shell.php"), "a webshell of PHP among the first five", paths(webshell));
+    // By text relevance alone this file loses to files that hold two of the words with "php" repeated in their names.
+    const extensions = paths(await call(S, { query: "a list of php file extensions to try when an upload filter blocks php", limit: 5 }));
+    expect(extensions.includes("Upload Insecure Files/Extension PHP/extensions.lst"), "the list of PHP endings among the first five", extensions);
+    // "user" and "agents" are in the path of thousands of files, so they give a file no relevance of its own: these are found because both name them.
+    const agents = paths(await call(S, { query: "a list of user agents", limit: 5 }));
+    expect(agents.slice(0, 3).every((p) => p.startsWith("Fuzzing/User-Agents/")), "lists of user agents first", agents);
+  });
+
   await check("inputs from outside the happy path are refused at the schema or answered without a crash", async () => {
     const long = await call(G, { target: "x".repeat(501) });
     expect(long.isError === true && !long.structuredContent, "a target of 501 characters", text(long).slice(0, 120));

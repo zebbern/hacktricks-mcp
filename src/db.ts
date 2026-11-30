@@ -337,8 +337,8 @@ const NAME_ENDINGS: [ending: string, replacement: string, minStem: number][] = [
   ["ed", "", 4],
 ];
 
-/** The stem prefix a word is matched by in titles and paths: "escalating" gives "escalat". */
-function nameKey(word: string): string {
+/** The stem prefix a word is matched by in titles, paths and names: "escalating" gives "escalat". */
+export function wordStem(word: string): string {
   let w = word.toLowerCase();
   for (let rule = NAME_ENDINGS.find(([ending, , minStem]) => w.endsWith(ending) && w.length - ending.length >= minStem); rule; ) {
     w = w.slice(0, w.length - rule[0].length) + rule[1];
@@ -484,15 +484,15 @@ export function searchPages(
   // Terms that are everywhere are left out unless pages that contain them
   // name them often enough to be what the page is about.
   const named = terms.filter(
-    (t) => t.pages < total * NAME_SHARE || pagesNaming(db, [nameKey(t.term)]) >= t.pages * TITLE_RATE,
+    (t) => t.pages < total * NAME_SHARE || pagesNaming(db, [wordStem(t.term)]) >= t.pages * TITLE_RATE,
   );
   const creditSql: string[] = [];
   const creditParams: (string | number)[] = [];
   named.forEach(({ term }, i) => {
     const alias = ALIASES[term.toLowerCase()];
     const spellings = alias
-      ? [term, ...alias.split(" ")].map((word) => [nameKey(word)])
-      : [term.split(/[^\p{L}\p{N}_]+/u).filter(Boolean).map(nameKey)];
+      ? [term, ...alias.split(" ")].map((word) => [wordStem(word)])
+      : [term.split(/[^\p{L}\p{N}_]+/u).filter(Boolean).map(wordStem)];
     const weighted = spellings
       .map((words) => ({ words, naming: pagesNaming(db, words) }))
       .map((s) => ({ ...s, weight: s.naming > 0 ? Math.log((NAMING_RATE * total) / s.naming) : 0 }))
