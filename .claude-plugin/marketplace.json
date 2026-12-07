@@ -11,7 +11,7 @@
       "displayName": "HackTricks",
       "source": "./",
       "description": "Offline full-text search and section-level retrieval over the HackTricks offensive-security wiki and HackTricks Cloud (AWS, GCP, Azure, Kubernetes, CI/CD), plus a cloud permissions check, lookups over Payloads All The Things and SecLists, and the cheatsheets and playbooks of Internal All The Things. Synced every 3 days.",
-      "version": "0.5.8",
+      "version": "0.5.9",
       "category": "developer-tools",
       "icon": "https://raw.githubusercontent.com/zebbern/hacktricks-mcp/main/.claude-plugin/icon.png"
     }
