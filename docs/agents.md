@@ -33,11 +33,11 @@ Hosts without a bundled researcher use the hand-off the skill describes: the mai
 
 ## MCP registry
 
-`server.json` at the repo root is the manifest for the [official MCP registry](https://registry.modelcontextprotocol.io). A second job of `release.yml` publishes it after the npm publish of every release, index releases included, through the registry's trusted publishing: the workflow logs in with GitHub OIDC (`mcp-publisher login github-oidc`) and no token is stored anywhere.
+`server.json` at the repo root is the manifest for the [official MCP registry](https://registry.modelcontextprotocol.io). `registry.yml` publishes it for every version npm serves, index releases included, through the registry's trusted publishing: the workflow logs in with GitHub OIDC (`mcp-publisher login github-oidc`) and no token is stored anywhere.
 
-The registry limits the `description` to 100 characters and refused 0.4.0's, at 131, after the package was already on npm. `node scripts/check-registry.mjs` checks that limit and the manifest's other plain rules; CI and the first step of the release job run it.
+The registry limits the `description` to 100 characters and refused 0.4.0's, at 131, after the package was already on npm. `node scripts/check-registry.mjs` checks that limit and the manifest's other plain rules; CI and the release job run it before anything is published.
 
-The job first waits for npm to serve the version, because the registry checks the package there and npm holds a new version for validation after a publish. If npm needs more than an hour, the job fails on its own; re-run it once npm has the version. If the registry refuses, the package and the GitHub release are already out and only the listing is behind. Fix the manifest, push, and dispatch `release.yml` on `main`: it repeats nothing npm already has and publishes the listing. Or publish it by hand from the tag that was released:
+It is a workflow of its own because the registry checks the package on npm, and npm serves a version only once a maintainer has approved it ([development.md](development.md#approving-a-release)). Every 6 hours it compares npm's `latest` with the listing and, when the listing is behind, publishes `server.json` from that version's tag. `gh workflow run registry.yml` does the same at once. If the registry refuses, the package and the GitHub release are already out and only the listing is behind. Fix the manifest for the next release, or publish the listing by hand from the tag that was released:
 
 ```bash
 mcp-publisher login github   # device flow, once per machine

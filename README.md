@@ -6,7 +6,7 @@ Beside the books it holds two payload collections, with lookup tools of their ow
 
 A third collection sits beside them: [Internal All The Things](https://github.com/swisskyrepo/InternalAllTheThings), 167 cheatsheets and playbooks (shells, PowerShell and Mimikatz, Active Directory with the certificate attacks ESC1 to ESC15, AWS and Azure checklists, C2 frameworks, red team playbooks, CI/CD attacks), with two tools of its own. An agent searches it with the name of a page or the words of the need, reads the titles, then reads the page whole, as its code blocks or in one section. Nothing of it mixes into the other results either.
 
-Unlike grep-based alternatives, this server ships with a **pre-built SQLite FTS5 search index** (about 2,950 pages, plus the payload collections and the cheatsheets) inside the package. No install-time clone, no ripgrep dependency, and no network access at any query. A GitHub Action re-syncs the index with upstream **every 3 days** and publishes a patch release to npm, so an unpinned install picks up each new index on its next launch. A running server also checks for a newer index in the background and switches to it when there is one, falling back to the bundled index whenever that fails (offline included).
+Unlike grep-based alternatives, this server ships with a **pre-built SQLite FTS5 search index** (about 2,950 pages, plus the payload collections and the cheatsheets) inside the package. No install-time clone, no ripgrep dependency, and no network access at any query. A GitHub Action re-syncs the index with upstream **every 3 days** and releases it. A running server checks for a newer index in the background and switches to it when there is one, falling back to the bundled index whenever that fails (offline included).
 
 ## What a read costs
 
@@ -136,7 +136,7 @@ An empty or blank variable counts as unset. How the refresh works and how it fai
 ## Security and license
 
 - The server executes nothing from the wiki. It answers from a local index that it opens read-only, and every query is a parameterized SQL statement.
-- HackTricks content is offensive-security reference material. Use it only on systems you are authorized to test.
+- HackTricks content is offensive-security reference material. Use it only on systems you are authorized to test. The package is declared as [dual-use content](https://docs.npmjs.com/policies/dual-use) on npm; [DISCLOSURE](DISCLOSURE) says what that covers.
 - The payload files are the same material in its rawest form. Antivirus software flags many of them when they are written to disk, so save or download them into a folder it leaves alone.
 - A text that antivirus software flags is never held: a webshell or a flagged file comes back as a download link, and a flagged block inside a page is a note with the page's link, because that text is flagged wherever it lands, an agent's session log included. With the list of 2026-11-29, Windows Defender flags none of the 3,400 texts the index holds when an agent host logs them, and not the index file either ([docs/architecture.md](docs/architecture.md#what-antivirus-software-flags)). The skill tells the agent to hand such a link to you rather than fetch the page. The antivirus industry's test file is listed with its link and never held.
 - HackTricks and HackTricks Cloud belong to Carlos Polop and contributors; Payloads All The Things and Internal All The Things to Swissky and contributors; SecLists to Daniel Miessler and contributors (MIT). This repository holds derived index data and its own server code (MIT).

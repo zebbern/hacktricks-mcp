@@ -1,6 +1,6 @@
 /**
  * Check server.json, the listing of the MCP registry, against what the
- * registry validates. Its own validator runs in the release workflow after
+ * registry validates. Its own validator runs in registry.yml, after
  * the package is already on npm, so a refusal there leaves the listing behind
  * (0.4.0: a description of 131 characters against a limit of 100). This runs
  * before, in CI. It checks the rules that are plain to check; the registry's

@@ -1,0 +1,55 @@
+DUAL-USE CONTENT DISCLOSURE
+
+Package:  @zebbern/hacktricks-mcp
+Class:    dual-use (the contentPolicy field in package.json)
+Policy:   https://docs.npmjs.com/policies/dual-use
+Contact:  https://github.com/zebbern/hacktricks-mcp/issues
+
+WHAT THE PACKAGE IS
+
+An MCP server that lets AI agents search and read public offensive-security
+documentation. It answers from a SQLite database that ships in the package.
+
+WHAT IS DUAL-USE ABOUT IT
+
+The database (data/hacktricks.db) holds the text of public security references,
+and that text quotes exploit code, injection payloads, reverse shells, bypass
+techniques and privilege escalation steps as documentation:
+
+- HackTricks and HackTricks Cloud
+  https://github.com/HackTricks-wiki/hacktricks
+  https://github.com/HackTricks-wiki/hacktricks-cloud
+- Payloads All The Things
+  https://github.com/swisskyrepo/PayloadsAllTheThings
+- Internal All The Things
+  https://github.com/swisskyrepo/InternalAllTheThings
+- SecLists, as a list of its files with sizes and download links; the wordlists
+  themselves are not in the package
+  https://github.com/danielmiessler/SecLists
+
+Automated scanning can take these quotations for malicious code. Webshells, and
+the texts that Windows Defender flagged when they were measured, are not in the
+package: the database holds a link to the public source instead.
+
+WHAT THE CODE DOES AND DOES NOT DO
+
+- It stores the documentation as text, opens the database read-only and returns
+  text to the MCP client. It never executes any of it.
+- It starts no other processes and has no install scripts.
+- It collects no data and sends none of the queries anywhere.
+- Its one kind of network request checks this project's latest GitHub release
+  for a newer database and downloads meta.json, toc.json and hacktricks.db.
+  HACKTRICKS_OFFLINE=1 turns that off, and HACKTRICKS_INDEX_URL points it at
+  another address.
+- It writes only to its own cache folder, which holds copies of the database.
+
+INTENDED USE
+
+Reference for authorized penetration testing, security research, defence,
+capture-the-flag exercises and teaching. Use the techniques only on systems you
+are authorized to test.
+
+VERIFYING THE PACKAGE
+
+Releases are built from the public repository by GitHub Actions and carry npm
+provenance: https://github.com/zebbern/hacktricks-mcp

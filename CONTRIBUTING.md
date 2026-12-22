@@ -62,7 +62,7 @@ npm version patch -m "chore: release v%s" && git push --follow-tags
 
 The message is the one `sync.yml` uses; without `-m`, npm titles the commit with the bare version number.
 
-What the release workflow does, and what to check before a release, is in [docs/development.md](docs/development.md#releasing-to-npm). If the MCP registry refuses the listing, the package is already out; publish the listing by hand from the released tag ([docs/agents.md](docs/agents.md#mcp-registry)):
+The workflow stages the version on npm; it goes live when a maintainer approves it with 2FA ([docs/development.md](docs/development.md#approving-a-release)). What the release workflow does, and what to check before a release, is in [docs/development.md](docs/development.md#releasing-to-npm). If the MCP registry refuses the listing, the package is already out; publish the listing by hand from the released tag ([docs/agents.md](docs/agents.md#mcp-registry)):
 
 ```bash
 mcp-publisher validate && mcp-publisher publish

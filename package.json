@@ -9,6 +9,7 @@
   },
   "files": [
     "dist",
+    "DISCLOSURE",
     "data/hacktricks.db",
     "data/toc.json",
     "data/meta.json"
@@ -50,6 +51,9 @@
     "ai-agents"
   ],
   "license": "MIT",
+  "contentPolicy": {
+    "class": "dual-use"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zebbern/hacktricks-mcp.git"
