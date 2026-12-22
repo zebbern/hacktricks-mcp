@@ -267,7 +267,7 @@ The catalog does not describe everything the book does (`Microsoft.Authorization
 1. `npm run sync` rebuilds the index. Locally the script skips when the index is already built for the same upstream commits; the workflow starts without one.
 2. The five quality gates run (see below).
 3. When the layout number or an upstream commit in `data/upstream.json` differs from the one on record, it commits `data/upstream.json` with the five upstream SHAs in the message and tags `index-YYYY.MM.DD-<sha>-<sha>-<sha>-<sha>-<sha>`, one per book and per collection beside them. A tag of the books' commits alone would already exist when only a collection moved.
-4. On a change, it bumps the patch version (`npm version patch`, which also stamps the manifests and tags `vX.Y.Z`), pushes it and dispatches `release.yml` on that tag.
+4. On a change, it bumps the patch version (`npm version patch`, which also stamps the manifests and tags `vX.Y.Z`), pushes it and dispatches `release.yml` on that tag, which stages the version on npm for a maintainer to approve ([development.md](development.md#approving-a-release)).
 
 The index itself is not kept in git: every install path resolves to the npm package or to a release asset. Only `upstream.json` is, as the record of what was released, and it carries no time, so a local sync leaves it as it is. The dispatch in step 4 is explicit because a tag pushed with `GITHUB_TOKEN` does not fire the `push` trigger in `release.yml`; `workflow_dispatch` always does. When nothing changed, the run commits and releases nothing.
 
@@ -305,7 +305,7 @@ An empty or blank variable counts as unset, as a host's configuration form may l
 
 Node's built-in `fetch` does not read `HTTP_PROXY` on its own. Behind such a proxy the check fails, the server logs that on stderr and the bundled index stays in use.
 
-`release.yml` attaches all three files of `data/` to every release for this, and after the npm publish removes them from every older release in a step that is allowed to fail: running servers only ever download the latest one. `scripts/smoke-refresh.ts` plays each row of the table above against a local stand-in for the releases.
+`release.yml` attaches all three files of `data/` to every release for this, and once the version is staged on npm removes them from every older release in a step that is allowed to fail: running servers only ever download the latest one. `scripts/smoke-refresh.ts` plays each row of the table above against a local stand-in for the releases.
 
 ## Quality gates
 

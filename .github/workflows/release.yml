@@ -21,8 +21,8 @@ jobs:
       - uses: actions/checkout@v7
 
       # Before anything is published: the registry's own validation runs in
-      # the last job, when the package is already out, and a listing it
-      # refuses stays behind until the job is run again.
+      # registry.yml, when the package is already out, and a listing it refuses
+      # stays behind.
       - run: node scripts/check-registry.mjs
 
       - uses: actions/setup-node@v7
@@ -87,25 +87,23 @@ jobs:
             data/meta.json
           generate_release_notes: true
 
-      # Trusted publishing: OIDC auth via id-token, provenance is automatic
-      # for public repo + public package. No NPM_TOKEN needed. npm never
-      # replaces a version, so a run dispatched again for one that npm already
-      # has, for example to redo the registry job, must not fail here.
-      - name: Publish to npm
+      # The package is declared dual-use (contentPolicy in package.json), and
+      # npm takes such a package from CI only through staged publishing: this
+      # step stages the version, and it goes live when a maintainer approves it
+      # with 2FA (docs/development.md). Trusted publishing: OIDC auth via
+      # id-token, no NPM_TOKEN, and provenance is automatic for public repo +
+      # public package. npm never replaces a version, so a run dispatched again
+      # for one that npm already serves must not fail here.
+      - name: Stage on npm
         run: |
           VERSION=$(node -p "require('./package.json').version")
           URL="https://registry.npmjs.org/@zebbern%2Fhacktricks-mcp/$VERSION"
           if curl -fsS -o /dev/null -H "Cache-Control: no-cache" "$URL"; then
-            echo "npm already serves $VERSION, not publishing again"
+            echo "npm already serves $VERSION, not staging it again"
             exit 0
           fi
-          out="$(npm publish --access public 2>&1)"; rc=$?
-          echo "$out"
-          if [ $rc -ne 0 ] && echo "$out" | grep -q "cannot publish over the previously published versions"; then
-            echo "npm already has $VERSION, not publishing again"
-            exit 0
-          fi
-          exit $rc
+          npm stage publish --access public
+          echo "::notice title=Waiting for approval on npm::$VERSION is staged. Approve it with 2FA: npm stage list @zebbern/hacktricks-mcp, then npm stage approve <stage-id>, or the Staged Packages tab on npmjs.com."
 
       # Housekeeping, after everything that must succeed: running servers only
       # ever download the latest release (src/refresh.ts), so older releases
@@ -125,59 +123,3 @@ jobs:
                 echo "removing $asset from $tag"
                 gh release delete-asset "$tag" "$asset" --yes
               done
-
-  # The registry lists a server by npm version, so its listing would go stale
-  # with every release unless it is published here as well. Its trusted
-  # publishing works like npm's: OIDC, no stored token. This is a job of its
-  # own because it waits on something outside this repository: npm keeps a new
-  # version for validation before it serves it, and that took longer than the
-  # seven minutes an earlier version of this workflow allowed. If npm is slower
-  # than the hour below, "re-run failed jobs" repeats only this job.
-  registry:
-    runs-on: ubuntu-latest
-    needs: publish
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-
-      - name: Resolve version
-        id: version
-        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
-
-      - name: Install mcp-publisher (pinned + checksum-verified)
-        run: |
-          VERSION="v1.8.21"
-          BASE="https://github.com/modelcontextprotocol/registry/releases/download/${VERSION}"
-          curl -fsSL "${BASE}/mcp-publisher_linux_amd64.tar.gz" -o mcp-publisher_linux_amd64.tar.gz
-          curl -fsSL "${BASE}/registry_${VERSION#v}_checksums.txt" -o checksums.txt
-          grep " mcp-publisher_linux_amd64.tar.gz$" checksums.txt | sha256sum -c -
-          tar xzf mcp-publisher_linux_amd64.tar.gz mcp-publisher
-
-      # Asked directly, without npm's cache: the registry checks the package on
-      # npm, which does not serve a version until its validation is done.
-      - name: Wait for npm to serve the version
-        run: |
-          VERSION="${{ steps.version.outputs.version }}"
-          URL="https://registry.npmjs.org/@zebbern%2Fhacktricks-mcp/$VERSION"
-          for i in $(seq 1 120); do
-            if curl -fsS -o /dev/null -H "Cache-Control: no-cache" "$URL"; then
-              echo "npm serves $VERSION"
-              exit 0
-            fi
-            echo "waiting for npm... (attempt $i)"
-            sleep 30
-          done
-          echo "npm still does not serve $VERSION after an hour; re-run this job once it does"
-          exit 1
-
-      # A failure here is meant to fail the run: the package and the GitHub
-      # release are already out, and the listing is what registry users see.
-      # The same three commands can be run locally (docs/agents.md).
-      - name: Publish to the MCP registry (OIDC)
-        run: |
-          ./mcp-publisher validate
-          ./mcp-publisher login github-oidc
-          ./mcp-publisher publish

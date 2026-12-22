@@ -268,9 +268,23 @@ Run `npm run sync` first, and commit `data/upstream.json` if it changed. The rel
 
 `npm version` also stamps every manifest, so the version commit is always consistent ([CONTRIBUTING.md](../CONTRIBUTING.md)). `kimi-plugin/kimi.plugin.json` is left alone: the Kimi marketplace manages its own numbering.
 
-Index-only releases need no manual step: `sync.yml` runs the same two commands whenever the index changes ([architecture.md](architecture.md#sync-automation)). Bump by hand only for code changes.
+Index-only releases need no bump by hand, only the approval: `sync.yml` runs the same two commands whenever the index changes ([architecture.md](architecture.md#sync-automation)). Bump by hand only for code changes.
 
-`release.yml` then rebuilds the index, runs the five gates, reads the payload collections and Internal All The Things back through the tools, creates the GitHub release with the three index files attached, publishes to npm through OIDC trusted publishing (no `NPM_TOKEN` anywhere), removes those files from every older release (a failed removal does not fail the release), and publishes `server.json` to the MCP registry in a second job ([agents.md](agents.md#mcp-registry)). The attached files are what a running server downloads ([architecture.md](architecture.md#runtime-index-refresh)). A run for a version that npm already has repeats nothing.
+`release.yml` then rebuilds the index, runs the five gates, reads the payload collections and Internal All The Things back through the tools, creates the GitHub release with the three index files attached, stages the version on npm through OIDC trusted publishing (no `NPM_TOKEN` anywhere), and removes those files from every older release (a failed removal does not fail the release). The attached files are what a running server downloads ([architecture.md](architecture.md#runtime-index-refresh)), so a new index reaches running servers before npm serves the version. A run for a version that npm already serves stages nothing; one for a version that still waits for approval fails at the npm step.
+
+### Approving a release
+
+The package is declared as dual-use content: `contentPolicy` in `package.json` and the `DISCLOSURE` file in the package. [npm's policy](https://docs.npmjs.com/policies/dual-use) lets such a package be published from CI only in two steps, so a staged version, index releases included, is not public until a maintainer approves it with 2FA, in the Staged Packages tab on npmjs.com or with npm 11.15 or newer:
+
+```bash
+npm stage list @zebbern/hacktricks-mcp   # the stage id of each waiting version
+npm stage approve <stage-id>             # asks for 2FA, then npm serves the version
+npm stage reject <stage-id>              # drops a version that should not go out
+```
+
+- **When several versions wait, approve the newest and reject the older ones.** Each is staged with the tag `latest`, and each index release holds everything the one before it did.
+- **The listing in the MCP registry follows** within 6 hours, or at once with `gh workflow run registry.yml` ([agents.md](agents.md#mcp-registry)).
+- **Keep the declaration.** npm may refuse a later version without `contentPolicy` or `DISCLOSURE`. Update `DISCLOSURE` when a change adds a source, a network request or anything else it describes.
 
 ### Before a release
 
@@ -291,11 +305,12 @@ The last command must print `hacktricks-mcp running on stdio` and exit 0. It pac
 
 ### What ships in the package
 
-Defined by `files` in `package.json`: `dist/`, `data/hacktricks.db`, `data/toc.json`, `data/meta.json`. The index inside the package is the one the release job builds from upstream when it releases, and every sync publishes a release, so users always get the freshest index that passed the gates.
+Defined by `files` in `package.json`: `dist/`, `DISCLOSURE`, `data/hacktricks.db`, `data/toc.json`, `data/meta.json`. The index inside the package is the one the release job builds from upstream when it releases, and every sync that finds a change stages a release.
 
 The index is 74 MB unpacked, 57 MB of it the two books' pages, 7 MB the permission data, 7 MB the payload collections and 2 MB Internal All The Things, and makes the npm tarball 26.5 MB.
 
 ## CI
 
 - `ci.yml` on push/PR: typecheck, build, full index rebuild, keyword gate, agent gate, permissions gate, payload lookup gate, internal lookup gate, stdio smoke tests, refresh smoke test, and the payload collections and Internal All The Things read back through the tools.
-- `sync.yml` every 3 days: index rebuild plus an automatic patch release, see [architecture.md](architecture.md#sync-automation).
+- `sync.yml` every 3 days: index rebuild plus an automatic patch release, which waits for approval on npm, see [architecture.md](architecture.md#sync-automation).
+- `registry.yml` every 6 hours: brings the MCP registry's listing up to the version npm serves, see [agents.md](agents.md#mcp-registry).
