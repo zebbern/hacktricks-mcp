@@ -17,8 +17,9 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { flaggedIn, withoutFlaggedTexts } from "../src/antivirus.js";
-import { INDEX_SCHEMA } from "../src/db.js";
+import { INDEX_SCHEMA, openDbReadonly } from "../src/db.js";
 import { cleanMarkdown, codeBlocks, extractCodeBlocks, extractOutline, extractSection, findHeading, withoutFootnotes } from "../src/markdown.js";
+import { printCodeBlock } from "../src/reading.js";
 import { startupIndex } from "../src/refresh.js";
 import { scratchCache } from "./scratch-cache.js";
 import { takenByCleaning } from "./sync.js";
@@ -469,6 +470,7 @@ await client.listTools();
       "a code block is not read with markdown's fence rule",
       JSON.stringify(blocks),
     );
+    expect(printCodeBlock(blocks[0]) === `\`\`\`\`sql\n${blocks[0].code}\n\`\`\`\``, "a block that holds a shorter fence is not printed inside a longer one", printCodeBlock(blocks[0]));
     const cleanedNested = cleanMarkdown(nested);
     expect(takenByCleaning(nested, cleanedNested).length === 0, "the guard reports a nested block the cleaner handled well", takenByCleaning(nested, cleanedNested).join("; "));
     const listed = extractCodeBlocks("1. Run:\n   ```yaml\n   uses: a/b@v1\n   with:\n     key: x\n   ```")[0]?.code;
@@ -480,13 +482,27 @@ await client.listTools();
     const outline = await call(P, { path: "pentesting-web/sql-injection/mssql-injection.md", outlineOnly: true });
     const listed2: string[] = outline.structuredContent?.outline ?? [];
     expect(!listed2.some((h) => /weirdly built queries|enabling xp_cmdshell/i.test(h)), "comments inside a code block are listed as sections", listed2.filter((h) => /quer|cmdshell/i.test(h)).join(" | "));
-    expect(listed2.some((h) => /^References/.test(h.trim())), "the References section of a page with a nested block is missing from its outline", listed2.slice(-4).join(" | "));
-    const nestedCode = await call(P, { path: "pentesting-web/sql-injection/mssql-injection.md", codeOnly: true });
-    expect(/(^|\n)````sql\n/.test(text(nestedCode)) && text(nestedCode).includes("\n```sql\n"), "a block that holds a shorter fence is not printed inside a longer one", text(nestedCode).slice(0, 300));
+    expect(listed2.some((h) => /^References/.test(h.trim())), "the References section of a page with comments in its code is missing from its outline", listed2.slice(-4).join(" | "));
+    // Which pages hold a block with a fence inside it changes with upstream, so
+    // they are looked up in the index and not named here. A page whose code
+    // does not fit one answer is left out: the block may be in a later slice.
+    const index = openDbReadonly(path.join(PKG_ROOT, "data", "hacktricks.db"));
+    const pages = index.prepare("SELECT path, book, content FROM pages").all() as { path: string; book: string; content: string }[];
+    index.close();
+    let nestedPages = 0;
+    for (const page of pages) {
+      const block = extractCodeBlocks(page.content).find((b) => /^\s*`{3,}/m.test(b.code));
+      if (!block) continue;
+      const answer = await call(P, { path: page.path, book: page.book, codeOnly: true });
+      if (answer.structuredContent?.truncated) continue;
+      expect(text(answer).includes(printCodeBlock(block)), `the code of ${page.path} does not hold its block with a fence inside as one block`, text(answer).slice(0, 300));
+      nestedPages++;
+    }
     const code = await call(P, { path: "windows-hardening/active-directory-methodology/bloodhound.md", codeOnly: true });
     expect(/(^|\n)rusthound-ce -d corp\.local -u svc\.collector -p 'Passw0rd!' -c All -z\n/.test(text(code)), "a block inside a list item does not come as the wiki shows it", text(code).slice(0, 300));
     const quoted = await call(P, { path: "binary-exploitation/rop-return-oriented-programing/ret2lib/ret2lib-printf-leak-arm64.md", codeOnly: true });
     expect(/(^|\n)qemu-aarch64 -L \/usr\/aarch64-linux-gnu \.\/rop-no-aslr\n/.test(text(quoted)), "commands in a blockquote are not in the code-only answer", text(quoted).slice(0, 300));
+    return `${nestedPages} pages with a fence inside a block`;
   });
 
   // A long answer used to be cut at exactly 20,000 characters, which falls
