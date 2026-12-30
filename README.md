@@ -135,6 +135,7 @@ An empty or blank variable counts as unset. How the refresh works and how it fai
 
 ## Security and license
 
+- **This package is not malware.** In December 2026, GitHub listed some of its versions as malware by mistake: a false positive. GitHub withdrew the advisory, [GHSA-pwmf-wpm2-3jgm](https://github.com/advisories/GHSA-pwmf-wpm2-3jgm), on December 25, 2026, because it "does not describe a security vulnerability". The package quotes exploit code as documentation, and the server never runs it.
 - The server executes nothing from the wiki. It answers from a local index that it opens read-only, and every query is a parameterized SQL statement.
 - HackTricks content is offensive-security reference material. Use it only on systems you are authorized to test. The package is declared as [dual-use content](https://docs.npmjs.com/policies/dual-use) on npm; [DISCLOSURE](DISCLOSURE) says what that covers.
 - The payload files are the same material in its rawest form. Antivirus software flags many of them when they are written to disk, so save or download them into a folder it leaves alone.
